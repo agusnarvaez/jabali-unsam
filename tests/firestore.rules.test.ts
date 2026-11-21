@@ -62,7 +62,7 @@ describe('scores', () => {
     const db = as('ana');
     await assertFails(setDoc(doc(db, 'scores', 'ana'), score(999999999, 2)));
     await assertFails(setDoc(doc(db, 'scores', 'ana'), score(70, 2))); // not a multiple of 20
-    await assertFails(setDoc(doc(db, 'scores', 'ana'), score(200, 1))); // too much for level 1
+    await assertFails(setDoc(doc(db, 'scores', 'ana'), score(120, 1))); // too much for level 1 (cap 112)
     await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), cheat: true }));
   });
   it('rejects lowering the best and writing again within 10 s', async () => {

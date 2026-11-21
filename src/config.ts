@@ -18,3 +18,15 @@ export const enemyStepEvery = (level: number) => (level < 5 ? 2 : 1);
 export const RAT_JUMP_EVERY = 4;
 export const RAT_JUMP = 3;
 export const SPAWN_MIN_DISTANCE = 3; // new enemies never appear right next to the guard
+
+// Phase 2 dynamics.
+export const FLEE_RADIUS = 3; // jabalíes this close to the guard try to run away...
+export const FLEE_CHANCE = 0.7; // ...this often (so traps matter, but they can still be cornered)
+export const COMBO_WINDOW_TICKS = 12; // 3 s between catches keeps the combo going
+export const COMBO_MAX = 4; // points per catch = CATCH_POINTS × combo
+export const POWERUP_EVERY_TICKS = 80; // a power-up appears every 20 s if none is on the board
+export const POWERUP_TTL_TICKS = 40; // and lasts 10 s
+export const MATE_SECONDS = 15; // mate: +15 s on the clock
+export const MAX_TRAPS = 5; // credencial: +1 trap for this level, up to 5
+// Firestore plausibility cap (mirrored in firestore.rules): score < SCORE_CAP_FACTOR × L × (L + 1).
+export const SCORE_CAP_FACTOR = 14 * COMBO_MAX;

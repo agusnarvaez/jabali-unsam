@@ -8,18 +8,18 @@ import { COLORS, fit, textStyle } from './ui';
 const HOW_TO = [
   'OPERACIÓN MIGUELETE',
   '',
-  'Junio de 2018. Un jabalí se metió',
-  'en el Campus Miguelete. Sos de',
-  'seguridad: rescatalo sin lastimarlo',
-  'antes de que se te acabe el tiempo.',
+  'Junio de 2018. Un jabalí se metió en el',
+  'Campus Miguelete. Sos de seguridad:',
+  'encerralo sin lastimarlo.',
   '',
   'FLECHAS / D-PAD: moverte',
-  'ESPACIO / TRAMPA: dejar una trampa',
-  'adelante tuyo (tenés 3)',
-  'P: pausa   M: sonido',
+  'ESPACIO / TRAMPA: jaula adelante tuyo',
+  'P / II: pausa    M: sonido',
   '',
-  'Cada animal atrapado: +20 pts y +2 s.',
-  'Si el reloj llega a 0 perdés un ♥.',
+  'Los jabalíes huyen si te acercás.',
+  'Atrapar seguido suma COMBO (hasta x4).',
+  'MATE: +15 s   CREDENCIAL: +1 trampa',
+  'Si el reloj llega a 0 perdés una vida.',
   '',
   'Tocá o apretá ENTER para volver',
 ];
@@ -27,7 +27,7 @@ const HOW_TO = [
 export class MenuScene extends Phaser.Scene {
   private selected = 0;
   private items: { label: () => string; action: () => void; text?: Phaser.GameObjects.Text }[] = [];
-  private cursor!: Phaser.GameObjects.Image;
+  private cursor!: Phaser.GameObjects.Sprite;
   private help?: Phaser.GameObjects.Container;
   private player: Player | null = null;
 
@@ -56,7 +56,7 @@ export class MenuScene extends Phaser.Scene {
         .on('pointerover', () => this.select(i))
         .on('pointerdown', () => this.activate(i));
     });
-    this.cursor = fit(this.add.image(0, 0, 'jabaliDer'), 70, 50);
+    this.cursor = this.add.sprite(0, 0, 'boar').setScale(3).play('jabali-walk');
     this.select(0);
 
     const stopPlayer = onPlayer((p) => {

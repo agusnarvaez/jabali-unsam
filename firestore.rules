@@ -26,14 +26,14 @@ service cloud.firestore {
         && getAfter(nickDoc(request.resource.data.nickname)).data.uid == uid;
     }
 
-    // scores/{uid}: best run only. Plausibility: every catch is 20 pts and level L allows at most
-    // L + L/3 catches, so the cumulative score up to level L is < 14 * L * (L + 1).
+    // scores/{uid}: best run only. Plausibility: a catch is worth at most 20 x 4 (max combo) and level L allows at most
+    // L + L/3 catches, so the cumulative score up to level L is < 56 * L * (L + 1) (SCORE_CAP_FACTOR).
     function validScore(uid) {
       let d = request.resource.data;
       return d.keys().hasOnly(['nickname', 'best', 'level', 'updatedAt'])
         && d.best is int && d.best > 0 && d.best % 20 == 0
         && d.level is int && d.level >= 1 && d.level <= 200
-        && d.best < 14 * d.level * (d.level + 1)
+        && d.best < 56 * d.level * (d.level + 1)
         && d.updatedAt == request.time
         && d.nickname == get(userDoc(uid)).data.nickname;
     }

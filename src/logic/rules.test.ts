@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CATCH_POINTS, CLOCK_START, COLS, HUD_ROWS, LIVES, ROWS, SPAWN_MIN_DISTANCE, TICK_MS, TRAPS } from '../config';
+import {
+  CATCH_POINTS, CLOCK_START, COLS, COMBO_MAX, HUD_ROWS, LIVES, MATE_SECONDS, MAX_TRAPS, POWERUP_EVERY_TICKS, POWERUP_TTL_TICKS,
+  ROWS, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, TICK_MS, TRAPS,
+} from '../config';
 import { distance, isValid } from './board';
 import { seeded } from './rng';
 import { dropTrap, moveGuard, newGame, tick, trapsLeft, type GameState } from './rules';
@@ -129,7 +132,7 @@ describe('clock and lives', () => {
     const runOut = () => {
       const events = [];
       for (let i = 0; i < CLOCK_START * secondTicks; i++) events.push(...tick(s, r));
-      return events.map((e) => e.type);
+      return events.map((e) => e.type).filter((t) => t === 'lifeLost' || t === 'gameOver');
     };
     expect(runOut()).toEqual(['lifeLost']);
     expect(s.lives).toBe(LIVES - 1);
@@ -142,7 +145,7 @@ describe('clock and lives', () => {
 });
 
 describe('score plausibility (mirrors firestore.rules)', () => {
-  it('a perfect player never exceeds 14 * level * (level + 1)', () => {
+  it('a perfect player (always max combo) stays under SCORE_CAP_FACTOR * level * (level + 1)', () => {
     const r = rng();
     const s = newGame(r);
     while (s.level < 60) {
@@ -150,8 +153,73 @@ describe('score plausibility (mirrors firestore.rules)', () => {
       s.guard.x = e.x - 1 >= 0 ? e.x - 1 : e.x + 1;
       s.guard.y = e.y;
       moveGuard(s, e.x - s.guard.x, 0, r);
-      expect(s.score).toBeLessThan(14 * s.level * (s.level + 1));
+      expect(s.score).toBeLessThan(SCORE_CAP_FACTOR * s.level * (s.level + 1));
       expect(s.score % 20).toBe(0);
     }
+  });
+});
+
+describe('phase 2 dynamics', () => {
+  it('jabalíes near the guard mostly run away', () => {
+    const r = seeded(7);
+    let fled = 0;
+    for (let i = 0; i < 200; i++) {
+      const s = newGame(r);
+      s.level = 9; // move every tick
+      s.guard = { x: 7, y: 6, facing: 'right' };
+      onlyEnemyAt(s, 8, 6);
+      tick(s, r);
+      if (distance(s.enemies[0], s.guard) > 1) fled++;
+    }
+    expect(fled).toBeGreaterThan(120); // ~70% + random walks that also get away
+  });
+
+  it('chained catches multiply points up to the max combo', () => {
+    const r = rng();
+    const s = newGame(r);
+    s.level = 9;
+    s.guard = { x: 0, y: 1, facing: 'right' };
+    s.enemies = Array.from({ length: 6 }, (_, id) => ({ id, kind: 'jabali' as const, x: id + 1, y: 1, facing: 'left' as const, caught: false }));
+    s.enemies.push({ id: 6, kind: 'jabali', x: 14, y: 11, facing: 'left', caught: false });
+    const pts = [];
+    for (let i = 0; i < 5; i++) pts.push(...moveGuard(s, 1, 0, r).flatMap((e) => (e.type === 'catch' ? [e.points] : [])));
+    expect(pts).toEqual([20, 40, 60, 80, 80].map((p) => (p / 20) * CATCH_POINTS).map((p) => Math.min(p, CATCH_POINTS * COMBO_MAX)));
+    s.lastCatchTick = s.tick - 100; // too long ago
+    const ev = moveGuard(s, 1, 0, r).find((e) => e.type === 'catch');
+    expect(ev).toMatchObject({ points: CATCH_POINTS, combo: 1 });
+  });
+
+  it('a power-up appears periodically, expires, and mate adds time', () => {
+    const r = rng();
+    const s = newGame(r);
+    s.guard = { x: -10, y: -10, facing: 'right' };
+    s.enemies = [];
+    let spawned = false;
+    for (let i = 0; i < POWERUP_EVERY_TICKS; i++) spawned ||= tick(s, r).some((e) => e.type === 'powerUpSpawned');
+    expect(spawned).toBe(true);
+    let expired = false;
+    for (let i = 0; i < POWERUP_TTL_TICKS; i++) expired ||= tick(s, r).some((e) => e.type === 'powerUpExpired');
+    expect(expired).toBe(true);
+
+    s.guard = { x: 5, y: 5, facing: 'right' };
+    s.clock = 50;
+    s.powerUp = { kind: 'mate', x: 6, y: 5, ttl: 10 };
+    expect(moveGuard(s, 1, 0, r)).toEqual([{ type: 'powerUpTaken', kind: 'mate' }]);
+    expect(s.clock).toBe(50 + MATE_SECONDS);
+  });
+
+  it('credencial gives an extra trap up to the max, reset next level', () => {
+    const r = rng();
+    const s = newGame(r);
+    s.enemies.forEach((e) => Object.assign(e, { x: 14, y: 11 }));
+    s.guard = { x: 5, y: 5, facing: 'right' };
+    for (let i = 0; i < MAX_TRAPS; i++) {
+      s.powerUp = { kind: 'credencial', x: s.guard.x + 1, y: 5, ttl: 10 };
+      moveGuard(s, 1, 0, r);
+    }
+    expect(s.traps).toHaveLength(MAX_TRAPS);
+    s.guard = { x: 13, y: 11, facing: 'right' };
+    moveGuard(s, 1, 0, r); // catches the only jabalí -> level 2
+    expect(s.traps).toHaveLength(TRAPS);
   });
 });

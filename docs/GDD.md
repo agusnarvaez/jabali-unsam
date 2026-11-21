@@ -41,21 +41,29 @@ encima del guardia, los corazones no se dibujan fuera del tablero y se sacaron l
   (3 a 16 letras sin acentos, números o `_`, único, no se cambia).
 - Se guarda el mejor puntaje de cada jugador. El ranking muestra el top 10 y tu posición.
 - Anti-trampa (en `firestore.rules`): sólo escribís tu propio puntaje, sólo para subirlo, múltiplo de 20, acorde al nivel
-  (menos de 14 × nivel × (nivel + 1)) y como mucho una vez cada 10 s. Alguien con conocimientos igual puede mandar un
+  (menos de 56 × nivel × (nivel + 1), contando el combo máximo) y como mucho una vez cada 10 s. Alguien con conocimientos igual puede mandar un
   puntaje falso pero plausible; para eso está la fase 2.
 
-## Fase 2: lo que viene
+## Fase 2
+
+Hecho (v0.2):
+- Sprites originales en pixel art con animación de caminata (`scripts/make-sprites.mjs`). El guardia del TP era un
+  sprite de Nintendo y no se usa más.
+- Zonas del campus con tarjeta de historia al empezar cada nivel y tinte propio del fondo (`src/story.ts`).
+- Los jabalíes huyen del guardia (70 % de las veces, a 3 celdas o menos). Las ratas no.
+- Combo: atrapar dentro de los 3 s del anterior multiplica los puntos (x2, x3, x4).
+- Power-ups cada 20 s, duran 10 s: mate (+15 s) y credencial (+1 trampa en el nivel, hasta 5).
+- Pausa con botón (para celular), menú de pausa con sonido y salir; partículas al atrapar.
+
+Pendiente, de arriba hacia abajo:
 
 Prioridad de arriba hacia abajo.
 
-1. **Arte**: sprites 32×32 con animaciones (caminar, quieto, atrapado) para guardia, jabalí y rata, con una misma paleta.
-   Se reemplazan por las mismas claves en `BootScene`. Música y sonidos propios o CC0.
-2. **Modo historia**: viñetas tipo cómic entre niveles; cada zona con su fondo:
-   Tornavías → Laboratorios → Comedor → Biblioteca → Estacionamiento → calle Francia (jefe final).
+1. **Arte**: fondos propios por zona (hoy es el Tornavías con tinte), animación de atrapado, música y sonidos propios o CC0.
+2. **Modo historia**: viñetas tipo cómic y jefe final en calle Francia.
 3. **Dinámicas**:
-   - El jabalí huye cuando estás cerca y embiste si lo encerrás (hay que esquivarlo).
-   - Power-ups: mate (velocidad), choripán (carnada que atrae a los enemigos), credencial (trampa extra).
-   - Combos: atrapar varios seguidos multiplica los puntos.
+   - El jabalí embiste si lo encerrás (hay que esquivarlo).
+   - Choripán: carnada que atrae a los enemigos.
    - Jefe: "El Jabalí de Miguelete", con patrones de carga y varias vidas.
 4. **Social**: ranking semanal, desafío diario con la misma semilla para todos (el RNG con semilla ya está), etiqueta de
    carrera o escuela en el perfil, compartir el puntaje como imagen.

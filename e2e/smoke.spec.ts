@@ -16,6 +16,13 @@ test('boots to the menu and plays', async ({ page, isMobile }) => {
   await page.keyboard.press('Enter'); // JUGAR is selected by default
   await expect.poll(() => activeScene(page)).toBe('game');
 
+  // Any input dismisses the zone intro card.
+  const overlay = () => page.evaluate(() => (window as any).__game.scene.getScene('game').overlay?.name ?? null); // eslint-disable-line @typescript-eslint/no-explicit-any
+  await expect.poll(overlay).toBe('intro');
+  if (isMobile) await page.getByRole('button', { name: 'Arriba' }).tap();
+  else await page.keyboard.press('ArrowUp');
+  await expect.poll(overlay).toBe(null);
+
   const before = await guard(page);
   if (isMobile) await page.getByRole('button', { name: 'Derecha' }).tap();
   else await page.keyboard.press('ArrowRight');

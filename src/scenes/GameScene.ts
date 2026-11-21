@@ -1,25 +1,29 @@
 import * as Phaser from 'phaser';
-import { CELL, LIVES, MORDOR_LEVEL, TICK_MS, TRAPS } from '../config';
+import { CELL, LIVES, MAX_TRAPS, TICK_MS } from '../config';
 import type { Cell } from '../logic/board';
 import { dropTrap, moveGuard, newGame, tick, trapsLeft, type GameEvent, type GameState } from '../logic/rules';
 import type { Rng } from '../logic/rng';
+import { zoneFor } from '../story';
 import { onControl, type Control } from '../ui/controls';
-import { COLORS, fit, textStyle, toggleMute } from './ui';
+import { COLORS, isMuted, textButton, textStyle, toggleMute } from './ui';
 
 const center = ({ x, y }: Cell) => ({ x: x * CELL + CELL / 2, y: y * CELL + CELL / 2 });
 const MOVE: Record<Exclude<Control, 'trap'>, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const SCALE = { guard: 4, jabali: 3, rata: 4, trap: 4, heart: 4, powerUp: 4 } as const;
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
   private rng: Rng = Math.random;
   private bg!: Phaser.GameObjects.Image;
-  private guard!: Phaser.GameObjects.Image;
-  private enemySprites = new Map<number, Phaser.GameObjects.Image>();
+  private guard!: Phaser.GameObjects.Sprite;
+  private enemySprites = new Map<number, Phaser.GameObjects.Sprite>();
+  private moveTweens = new Map<Phaser.GameObjects.GameObject, Phaser.Tweens.Tween>();
   private trapSprites: Phaser.GameObjects.Image[] = [];
+  private powerUpSprite?: Phaser.GameObjects.Image;
   private hearts: Phaser.GameObjects.Image[] = [];
   private stock: Phaser.GameObjects.Image[] = [];
-  private hud!: { clock: Phaser.GameObjects.Text; score: Phaser.GameObjects.Text; level: Phaser.GameObjects.Text };
-  private pausedText!: Phaser.GameObjects.Text;
+  private hud!: Record<'clock' | 'score' | 'level' | 'combo', Phaser.GameObjects.Text>;
+  private overlay?: Phaser.GameObjects.Container; // zone intro or pause menu; game time is paused while it is up
 
   constructor() { super('game'); }
 
@@ -28,27 +32,29 @@ export class GameScene extends Phaser.Scene {
     this.s = newGame(this.rng);
     this.time.paused = false;
     this.enemySprites.clear();
+    this.moveTweens.clear();
+    this.overlay = undefined;
+    this.powerUpSprite = undefined;
 
     this.bg = this.add.image(0, 0, 'tornaviasConBarra').setOrigin(0).setDisplaySize(width, height);
-    this.add.rectangle(0, 0, width, CELL, 0x000000, 0.75).setOrigin(0);
+    this.add.rectangle(0, 0, width, CELL, 0x000000, 0.8).setOrigin(0).setDepth(20);
 
-    this.trapSprites = this.s.traps.map(() => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
-    this.guard = this.add.image(0, 0, 'guardiaDer').setDepth(2);
+    this.trapSprites = Array.from({ length: MAX_TRAPS }, () => this.add.image(0, 0, 'trap').setScale(SCALE.trap).setVisible(false));
+    this.guard = this.add.sprite(0, 0, 'guard', 0).setScale(SCALE.guard).setDepth(3);
     this.placeGuard(false);
 
     // HUD (row 0)
-    this.hearts = Array.from({ length: LIVES }, (_, i) => fit(this.add.image(30 + i * 48, CELL / 2, 'corazonLleno'), 42, 50));
-    this.stock = Array.from({ length: TRAPS }, (_, i) => fit(this.add.image(190 + i * 44, CELL / 2, 'trampa'), 40, 50));
+    const y = CELL / 2;
+    this.hearts = Array.from({ length: LIVES }, (_, i) => this.add.image(32 + i * 46, y, 'heart').setScale(SCALE.heart).setDepth(21));
+    this.stock = Array.from({ length: MAX_TRAPS }, (_, i) => this.add.image(180 + i * 40, y, 'trap').setScale(2.2).setDepth(21));
     this.hud = {
-      clock: this.add.text(370, CELL / 2, '', textStyle(22)).setOrigin(0, 0.5),
-      score: this.add.text(560, CELL / 2, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5),
-      level: this.add.text(width - 20, CELL / 2, '', textStyle(18)).setOrigin(1, 0.5),
+      clock: this.add.text(400, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(21),
+      score: this.add.text(560, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(21),
+      combo: this.add.text(800, y, '', textStyle(20, COLORS.danger)).setOrigin(0, 0.5).setDepth(21),
+      level: this.add.text(width - 80, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(21),
     };
-    this.pausedText = this.add.text(width / 2, height / 2, 'PAUSA', textStyle(48)).setOrigin(0.5).setDepth(10).setVisible(false);
-
-    this.syncEnemies();
-    this.updateHud();
-    this.banner(`NIVEL ${this.s.level}`);
+    this.add.text(width - 20, y, 'II', textStyle(24)).setOrigin(1, 0.5).setDepth(21)
+      .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.togglePause());
 
     const music = this.sound.get('musica') ?? this.sound.add('musica', { loop: true, volume: 0.5 });
     if (!music.isPlaying) music.play();
@@ -58,39 +64,78 @@ export class GameScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     const keyMap: Record<string, Control> = { UP: 'up', DOWN: 'down', LEFT: 'left', RIGHT: 'right', SPACE: 'trap' };
     for (const [key, c] of Object.entries(keyMap)) kb.on(`keydown-${key}`, () => this.control(c));
+    kb.on('keydown-ENTER', () => this.control('trap'));
     kb.on('keydown-P', () => this.togglePause());
     kb.on('keydown-ESC', () => this.togglePause());
     kb.on('keydown-M', () => toggleMute(this));
     const stop = onControl((c) => this.control(c));
     this.events.once('shutdown', stop);
+
+    this.startZone();
   }
 
+  // ---------- input ----------
+
   private control(c: Control) {
+    if (this.overlay?.name === 'intro') return this.closeOverlay(); // any input dismisses the zone intro
     if (this.time.paused || this.s.over) return;
-    const events = c === 'trap' ? dropTrap(this.s, this.rng) : moveGuard(this.s, ...MOVE[c], this.rng);
+    if (c === 'trap') return this.handle(dropTrap(this.s, this.rng));
+    this.handle(moveGuard(this.s, ...MOVE[c], this.rng));
     this.placeGuard(true);
-    this.handle(events);
   }
 
   private togglePause() {
-    if (this.s.over) return;
-    this.time.paused = !this.time.paused;
-    this.pausedText.setVisible(this.time.paused);
+    if (this.s.over || this.overlay?.name === 'intro') return;
+    if (this.overlay) return this.closeOverlay();
+    const { width, height } = this.scale;
+    const items: Phaser.GameObjects.GameObject[] = [
+      this.add.rectangle(0, 0, width, height, 0x000000, 0.6).setInteractive(),
+      this.add.rectangle(0, 0, 560, 420, COLORS.panel, 0.95).setStrokeStyle(4, 0xe8a33d),
+      this.add.text(0, -150, 'PAUSA', textStyle(40)).setOrigin(0.5),
+      textButton(this, 0, -50, 'CONTINUAR', () => this.closeOverlay(), 26),
+    ];
+    const sound = textButton(this, 0, 30, `SONIDO: ${isMuted() ? 'NO' : 'SÍ'}`, () => sound.setText(`SONIDO: ${toggleMute(this) ? 'NO' : 'SÍ'}`), 22);
+    items.push(sound, textButton(this, 0, 110, 'SALIR AL MENÚ', () => this.scene.start('menu'), 22));
+    this.openOverlay('pause', items);
   }
 
-  private placeGuard(animate: boolean) {
-    const { guard } = this.s;
-    this.guard.setTexture(guard.facing === 'right' ? 'guardiaDer' : 'guardiaIzq');
-    fit(this.guard, CELL * 0.95, CELL * 0.95);
-    const to = center(guard);
-    this.tweens.killTweensOf(this.guard);
-    if (animate) this.tweens.add({ targets: this.guard, ...to, duration: 80 });
-    else this.guard.setPosition(to.x, to.y);
+  private openOverlay(name: string, items: Phaser.GameObjects.GameObject[]) {
+    this.overlay = this.add.container(this.scale.width / 2, this.scale.height / 2, items).setName(name).setDepth(50);
+    this.time.paused = true;
   }
+
+  private closeOverlay() {
+    this.overlay?.destroy();
+    this.overlay = undefined;
+    this.time.paused = false;
+  }
+
+  // ---------- story ----------
+
+  private startZone() {
+    const zone = zoneFor(this.s.level);
+    this.bg.setTexture(zone.background).setDisplaySize(this.scale.width, this.scale.height).setTint(zone.tint);
+    const items: Phaser.GameObjects.GameObject[] = [
+      this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x000000, 0.55).setInteractive()
+        .on('pointerdown', () => this.closeOverlay()),
+      this.add.rectangle(0, 0, 900, 380, COLORS.panel, 0.95).setStrokeStyle(4, 0xe8a33d),
+      this.add.text(0, -130, `NIVEL ${this.s.level}`, textStyle(20, COLORS.accent)).setOrigin(0.5),
+      this.add.text(0, -80, zone.name.toUpperCase(), textStyle(34)).setOrigin(0.5),
+      this.add.text(0, 20, zone.intro, { ...textStyle(16), align: 'center', lineSpacing: 10, wordWrap: { width: 800 } }).setOrigin(0.5),
+      this.add.text(0, 140, 'Tocá o apretá una tecla', textStyle(14, COLORS.accent)).setOrigin(0.5),
+    ];
+    this.openOverlay('intro', items);
+    this.syncWorld();
+    this.updateHud();
+  }
+
+  // ---------- events ----------
 
   private handle(events: GameEvent[]) {
     for (const ev of events) {
-      if (ev.type === 'catch') this.onCatch(ev.enemy.id);
+      if (ev.type === 'catch') this.onCatch(ev.enemy.id, ev.points, ev.combo);
+      if (ev.type === 'trapPlaced') this.sound.play('grito', { volume: 0.2, rate: 1.8 });
+      if (ev.type === 'powerUpTaken') this.floatText(this.guard.x, this.guard.y - 40, ev.kind === 'mate' ? '+15 s' : '+1 TRAMPA', COLORS.accent);
       if (ev.type === 'levelUp') this.onLevelUp();
       if (ev.type === 'lifeLost') {
         this.cameras.main.shake(300, 0.01);
@@ -98,26 +143,27 @@ export class GameScene extends Phaser.Scene {
       }
       if (ev.type === 'gameOver') this.onGameOver();
     }
-    this.syncEnemies();
+    if (!events.some((e) => e.type === 'levelUp')) this.syncWorld();
     this.updateHud();
   }
 
-  private onCatch(id: number) {
+  private onCatch(id: number, points: number, combo: number) {
     const sprite = this.enemySprites.get(id);
     if (!sprite) return;
     this.enemySprites.delete(id);
-    this.sound.play('grito', { volume: 0.6 });
-    const pts = this.add.text(sprite.x, sprite.y - 20, '+20', textStyle(20, COLORS.accent)).setOrigin(0.5).setDepth(5);
-    this.tweens.add({ targets: pts, y: pts.y - 50, alpha: 0, duration: 700, onComplete: () => pts.destroy() });
+    this.moveTweens.get(sprite)?.stop();
+    this.moveTweens.delete(sprite);
+    this.sound.play('grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15 });
+    this.burst(sprite.x, sprite.y);
+    this.floatText(sprite.x, sprite.y - 20, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
     this.tweens.add({ targets: sprite, scale: 0, angle: 180, duration: 250, onComplete: () => sprite.destroy() });
   }
 
   private onLevelUp() {
-    // Old sprites belong to the previous level's enemy ids.
-    this.enemySprites.forEach((sp) => sp.destroy());
+    this.enemySprites.forEach((sp) => sp.destroy()); // old sprites belong to the previous level's enemy ids
     this.enemySprites.clear();
-    if (this.s.level >= MORDOR_LEVEL) this.bg.setTexture('mordor').setDisplaySize(this.scale.width, this.scale.height);
-    this.banner(`NIVEL ${this.s.level}`);
+    for (const obj of [...this.moveTweens.keys()]) if (obj !== this.guard) this.moveTweens.delete(obj);
+    this.time.delayedCall(450, () => this.startZone()); // let the last catch animation play
   }
 
   private onGameOver() {
@@ -127,44 +173,82 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(1800, () => this.scene.start('gameover', { score: this.s.score, level: this.s.level }));
   }
 
-  /** Creates sprites for new enemies and tweens existing ones to their logic position. */
-  private syncEnemies() {
+  // ---------- rendering ----------
+
+  private moveTo(obj: Phaser.GameObjects.Sprite, to: { x: number; y: number }, duration: number) {
+    // Only the previous *move* tween is stopped, so spawn/catch tweens (scale, alpha) are never cut short.
+    this.moveTweens.get(obj)?.stop();
+    this.moveTweens.set(obj, this.tweens.add({ targets: obj, ...to, duration }));
+  }
+
+  private placeGuard(animate: boolean) {
+    const { guard } = this.s;
+    this.guard.setFlipX(guard.facing === 'left');
+    const to = center(guard);
+    if (!animate) return this.guard.setPosition(to.x, to.y);
+    this.moveTo(this.guard, to, 90);
+    this.guard.play('guard-step', true);
+  }
+
+  /** Creates sprites for new enemies, moves existing ones, and shows traps and the power-up. */
+  private syncWorld() {
     for (const e of this.s.enemies) {
       if (e.caught) continue;
-      const key = `${e.kind}${e.facing === 'right' ? 'Der' : 'Izq'}`;
       const to = center(e);
       let sp = this.enemySprites.get(e.id);
       if (!sp) {
-        sp = this.add.image(to.x, to.y, key).setDepth(1);
-        fit(sp, CELL * 0.9, CELL * 0.9);
-        sp.setAlpha(0);
-        this.tweens.add({ targets: sp, alpha: 1, duration: 200 }); // < one tick, so a move tween never cuts it
+        sp = this.add.sprite(to.x, to.y, e.kind === 'jabali' ? 'boar' : 'rat').setDepth(2).setScale(0).play(`${e.kind}-walk`);
+        sp.anims.setProgress(Math.random()); // so they don't all trot in sync
+        this.tweens.add({ targets: sp, scale: SCALE[e.kind], duration: 250, ease: 'Back.easeOut' });
         this.enemySprites.set(e.id, sp);
-        continue;
       }
-      if (sp.texture.key !== key) sp.setTexture(key);
-      if (sp.x !== to.x || sp.y !== to.y) {
-        this.tweens.killTweensOf(sp);
-        this.tweens.add({ targets: sp, ...to, duration: e.kind === 'rata' ? 120 : 200 });
-      }
+      sp.setFlipX(e.facing === 'left');
+      if (sp.x !== to.x || sp.y !== to.y) this.moveTo(sp, to, e.kind === 'rata' ? 120 : 200);
     }
-    this.s.traps.forEach((t, i) => {
-      this.trapSprites[i].setVisible(t.placed);
-      if (t.placed) this.trapSprites[i].setPosition(center(t).x, center(t).y);
+    this.trapSprites.forEach((sp, i) => {
+      const t = this.s.traps[i];
+      sp.setVisible(!!t?.placed);
+      if (t?.placed) sp.setPosition(center(t).x, center(t).y);
     });
+    const p = this.s.powerUp;
+    if (p && this.powerUpSprite?.texture.key !== p.kind) {
+      this.powerUpSprite?.destroy();
+      this.powerUpSprite = this.add.image(center(p).x, center(p).y, p.kind).setScale(SCALE.powerUp).setDepth(1);
+      this.tweens.add({ targets: this.powerUpSprite, y: '-=8', yoyo: true, repeat: -1, duration: 400 });
+    }
+    if (!p && this.powerUpSprite) {
+      this.powerUpSprite.destroy();
+      this.powerUpSprite = undefined;
+    }
+    if (p && p.ttl < 12) this.powerUpSprite?.setAlpha(p.ttl % 2 ? 0.3 : 1); // blink before expiring
   }
 
   private updateHud() {
-    this.hearts.forEach((h, i) => h.setTexture(i < this.s.lives ? 'corazonLleno' : 'corazonVacio'));
+    this.hearts.forEach((h, i) => h.setTexture(i < this.s.lives ? 'heart' : 'heartEmpty'));
     const left = trapsLeft(this.s);
-    this.stock.forEach((t, i) => t.setAlpha(i < left ? 1 : 0.2));
+    this.stock.forEach((t, i) => t.setVisible(i < this.s.traps.length).setAlpha(i < left ? 1 : 0.25));
     this.hud.clock.setText(`⏱${this.s.clock}`).setColor(this.s.clock <= 15 ? COLORS.danger : COLORS.fg);
     this.hud.score.setText(`${this.s.score} PTS`);
+    const comboLive = this.s.combo > 1 && this.s.tick - this.s.lastCatchTick <= 12;
+    this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
     this.hud.level.setText(`NIVEL ${this.s.level}`);
   }
 
+  private floatText(x: number, y: number, msg: string, color: string) {
+    const t = this.add.text(x, y, msg, textStyle(20, color)).setOrigin(0.5).setDepth(30);
+    this.tweens.add({ targets: t, y: y - 60, alpha: 0, duration: 900, onComplete: () => t.destroy() });
+  }
+
+  private burst(x: number, y: number) {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const dot = this.add.rectangle(x, y, 8, 8, i % 2 ? 0xe8a33d : 0xf4ecd8).setDepth(30);
+      this.tweens.add({ targets: dot, x: x + Math.cos(a) * 60, y: y + Math.sin(a) * 60, alpha: 0, duration: 400, onComplete: () => dot.destroy() });
+    }
+  }
+
   private banner(msg: string, color = COLORS.fg) {
-    const t = this.add.text(this.scale.width / 2, this.scale.height / 2, msg, textStyle(44, color)).setOrigin(0.5).setDepth(10);
+    const t = this.add.text(this.scale.width / 2, this.scale.height / 2, msg, textStyle(44, color)).setOrigin(0.5).setDepth(40);
     this.tweens.add({ targets: t, scale: { from: 0.5, to: 1 }, alpha: { from: 1, to: 0 }, duration: 1400, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
   }
 }
