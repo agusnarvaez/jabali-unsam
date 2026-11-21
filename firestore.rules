@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function validNick(n) { return n is string && n.matches('^[A-Za-z0-9_]{3,16}$'); }
+    function userDoc(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function nickDoc(n) { return /databases/$(database)/documents/nicknames/$(n.lower()); }
+
+    // nicknames/{lowercase} -> { uid }: one per user, create-only, created together with users/{uid}.
+    match /nicknames/{nick} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && !exists(userDoc(request.auth.uid))
+        && getAfter(userDoc(request.auth.uid)).data.nickname.lower() == nick;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['nickname', 'createdAt'])
+        && validNick(request.resource.data.nickname)
+        && request.resource.data.createdAt == request.time
+        && getAfter(nickDoc(request.resource.data.nickname)).data.uid == uid;
+    }
+
+    // scores/{uid}: best run only. Plausibility: every catch is 20 pts and level L allows at most
+    // L + L/3 catches, so the cumulative score up to level L is < 14 * L * (L + 1).
+    function validScore(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nickname', 'best', 'level', 'updatedAt'])
+        && d.best is int && d.best > 0 && d.best % 20 == 0
+        && d.level is int && d.level >= 1 && d.level <= 200
+        && d.best < 14 * d.level * (d.level + 1)
+        && d.updatedAt == request.time
+        && d.nickname == get(userDoc(uid)).data.nickname;
+    }
+    match /scores/{uid} {
+      allow read: if true;
+      allow create: if isOwner(uid) && validScore(uid);
+      allow update: if isOwner(uid) && validScore(uid)
+        && request.resource.data.best > resource.data.best
+        && request.time > resource.data.updatedAt + duration.value(10, 's');
+    }
+  }
+}

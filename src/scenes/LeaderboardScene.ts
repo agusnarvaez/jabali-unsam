@@ -1,0 +1,44 @@
+import * as Phaser from 'phaser';
+import { getPlayer } from '../firebase/player';
+import { myRank, topScores } from '../firebase/scores';
+import { COLORS, textButton, textStyle } from './ui';
+
+const TOP = 10;
+
+export class LeaderboardScene extends Phaser.Scene {
+  constructor() { super('leaderboard'); }
+
+  async create() {
+    const { width, height } = this.scale;
+    this.add.image(0, 0, 'fondoMenu').setOrigin(0).setDisplaySize(width, height).setTint(0x444444);
+    this.add.text(width / 2, 70, 'RANKING', textStyle(44, COLORS.accent)).setOrigin(0.5);
+    const back = () => this.scene.start('menu');
+    textButton(this, width / 2, height - 60, 'VOLVER', back, 24);
+    this.input.keyboard!.on('keydown-ESC', back);
+    this.input.keyboard!.on('keydown-ENTER', back);
+
+    const loading = this.add.text(width / 2, height / 2, 'Cargando...', textStyle(20)).setOrigin(0.5);
+    try {
+      const me = getPlayer();
+      const [rows, mine] = await Promise.all([topScores(TOP), me ? myRank(me.uid) : null]);
+      if (!this.scene.isActive()) return;
+      loading.destroy();
+      if (!rows.length) this.add.text(width / 2, height / 2, '¡Todavía nadie! Sé el primero', textStyle(20)).setOrigin(0.5);
+      rows.forEach((r, i) => this.row(160 + i * 58, i + 1, r.nickname, r.best, r.level, r.uid === me?.uid));
+      if (mine && mine.rank > TOP) {
+        this.add.text(width / 2, 160 + TOP * 58, '···', textStyle(20)).setOrigin(0.5);
+        this.row(160 + (TOP + 1) * 58, mine.rank, mine.nickname, mine.best, mine.level, true);
+      }
+    } catch {
+      loading.setText('No se pudo cargar el ranking').setColor(COLORS.danger);
+    }
+  }
+
+  private row(y: number, rank: number, nick: string, best: number, level: number, mine: boolean) {
+    const color = mine ? COLORS.accent : COLORS.fg;
+    this.add.text(120, y, `${rank}.`, textStyle(22, color));
+    this.add.text(220, y, nick, textStyle(22, color));
+    this.add.text(this.scale.width - 300, y, `${best}`, textStyle(22, color)).setOrigin(1, 0);
+    this.add.text(this.scale.width - 120, y, `N${level}`, textStyle(18, color)).setOrigin(1, 0);
+  }
+}

@@ -1,0 +1,31 @@
+import * as Phaser from 'phaser';
+import { isMuted, textStyle } from './ui';
+
+const IMAGES = [
+  'tornaviasConBarra', 'fondoMenu', 'mordor', 'guardiaDer', 'guardiaIzq', 'jabaliDer', 'jabaliIzq',
+  'rataDer', 'rataIzq', 'trampa', 'corazonLleno', 'corazonVacio', 'titulo',
+];
+
+export class BootScene extends Phaser.Scene {
+  constructor() { super('boot'); }
+
+  preload() {
+    const { width, height } = this.scale;
+    const bar = this.add.rectangle(width / 2 - 300, height / 2, 0, 24, 0xe8a33d).setOrigin(0, 0.5);
+    this.add.rectangle(width / 2, height / 2, 604, 28).setStrokeStyle(2, 0xf4ecd8);
+    this.load.on('progress', (p: number) => (bar.width = 600 * p));
+
+    for (const key of IMAGES) this.load.image(key, `assets/${key}.webp`);
+    this.load.audio('musica', 'assets/elJabali.mp3');
+    this.load.audio('grito', 'assets/jabaliGrito.mp3');
+    this.load.audio('wilhelm', 'assets/wilhelm.mp3');
+  }
+
+  async create() {
+    this.sound.mute = isMuted();
+    // Phaser text needs the web font loaded first, or it renders with the fallback.
+    await document.fonts.load('20px "Press Start 2P"').catch(() => undefined);
+    this.add.text(0, 0, '', textStyle()); // warm up
+    this.scene.start('menu');
+  }
+}

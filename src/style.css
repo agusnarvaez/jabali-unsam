@@ -1,0 +1,35 @@
+:root { --bg: #1b1b24; --fg: #f4ecd8; --accent: #e8a33d; --danger: #f25c54; --panel: #2b2b38; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: 'Press Start 2P', monospace; }
+body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; touch-action: none; user-select: none; }
+#game { flex: 1; min-height: 0; }
+canvas { display: block; }
+
+/* Touch controls: below the board in portrait, floating over it in landscape. Hidden with a mouse. */
+#controls { display: none; justify-content: space-between; align-items: center; padding: 8px 20px calc(8px + env(safe-area-inset-bottom)); }
+@media (pointer: coarse) { #controls { display: flex; } }
+@media (pointer: coarse) and (orientation: landscape) {
+  #controls { position: fixed; inset: auto 0 0 0; pointer-events: none; opacity: .75; }
+  #controls button { pointer-events: auto; }
+}
+.dpad { display: grid; grid-template: repeat(3, 56px) / repeat(3, 56px); gap: 4px; }
+.dpad [data-dir=up] { grid-area: 1 / 2; }
+.dpad [data-dir=left] { grid-area: 2 / 1; }
+.dpad [data-dir=right] { grid-area: 2 / 3; }
+.dpad [data-dir=down] { grid-area: 3 / 2; }
+#controls button { font: inherit; color: var(--fg); background: var(--panel); border: 3px solid var(--fg); border-radius: 10px; }
+#controls button:active { background: var(--accent); color: var(--bg); }
+#controls .trap { width: 110px; height: 110px; border-radius: 50%; font-size: 12px; border-color: var(--accent); }
+
+dialog { background: var(--panel); color: var(--fg); border: 4px solid var(--accent); border-radius: 12px; width: min(420px, 92vw); font-size: 12px; line-height: 1.6; }
+dialog::backdrop { background: #000a; }
+dialog h2 { font-size: 16px; color: var(--accent); margin-top: 0; }
+dialog label { display: block; margin: 10px 0; }
+dialog input { display: block; width: 100%; margin-top: 4px; padding: 10px; font: 14px system-ui, sans-serif; border-radius: 6px; border: 2px solid var(--fg); }
+dialog button { font: inherit; padding: 10px 12px; border-radius: 6px; border: 2px solid var(--fg); background: var(--bg); color: var(--fg); cursor: pointer; }
+dialog button.primary { width: 100%; background: var(--accent); color: var(--bg); border-color: var(--accent); }
+dialog button.link { background: none; border: none; text-decoration: underline; padding: 6px 0; display: block; }
+dialog .row { display: flex; gap: 8px; }
+dialog .row button { flex: 1; }
+dialog .sep { text-align: center; opacity: .7; }
+#auth-error { color: var(--danger); min-height: 1em; }

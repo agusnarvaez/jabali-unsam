@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#1b1b24" />
+    <meta name="description" content="Operación Miguelete: atrapá al jabalí suelto en el campus antes de que se escape." />
+    <title>Jabalí UNSAM</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="game"></main>
+
+    <div id="controls" aria-label="Controles táctiles">
+      <div class="dpad">
+        <button data-dir="up" aria-label="Arriba">▲</button>
+        <button data-dir="left" aria-label="Izquierda">◀</button>
+        <button data-dir="right" aria-label="Derecha">▶</button>
+        <button data-dir="down" aria-label="Abajo">▼</button>
+      </div>
+      <button class="trap" data-dir="trap" aria-label="Poner trampa">TRAMPA</button>
+    </div>
+
+    <dialog id="auth">
+      <form method="dialog" id="auth-form">
+        <h2 id="auth-title">Ingresá</h2>
+        <section data-step="login">
+          <button type="button" id="auth-google" class="primary">Entrar con Google</button>
+          <p class="sep">o con tu mail</p>
+          <label>Email <input name="email" type="email" autocomplete="email" /></label>
+          <label>Contraseña <input name="password" type="password" autocomplete="current-password" minlength="6" /></label>
+          <div class="row">
+            <button type="button" id="auth-login">Entrar</button>
+            <button type="button" id="auth-register">Crear cuenta</button>
+          </div>
+          <button type="button" id="auth-reset" class="link">Me olvidé la contraseña</button>
+        </section>
+        <section data-step="nickname" hidden>
+          <p>Elegí tu apodo para el ranking. No se puede cambiar después.</p>
+          <label>Apodo <input name="nickname" maxlength="16" autocomplete="nickname" /></label>
+          <button type="button" id="auth-nick" class="primary">Listo</button>
+        </section>
+        <p id="auth-error" role="alert"></p>
+        <button type="button" id="auth-close" class="link">Cerrar</button>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

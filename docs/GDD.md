@@ -1,0 +1,68 @@
+# Documento de diseño: Jabalí UNSAM
+
+## La historia real
+
+El 14 de junio de 2018 a la tarde, un jabalí recorrió el Campus Miguelete de la UNSAM. Hubo un intento de tacleada que
+falló, una foto que se volvió viral entre la comunidad universitaria, una nota de Clarín que lo recordó en 2024 y un mural
+en la calle Francia, a metros de la entrada principal. El fondo del menú del juego ya muestra esa tacleada.
+
+Reglas para usar la historia:
+
+- Es ficción inspirada en el hecho. No se nombra a personas reales.
+- El jabalí no sale lastimado: se lo **rescata** (red, jaula, trampa que lo encierra) y se lo devuelve a su lugar.
+- Nada de logo oficial de la UNSAM sin permiso de Comunicación. Se puede nombrar el campus y sus edificios.
+
+## Premisa: Operación Miguelete
+
+Junio de 2018. Sos de seguridad del campus. Un jabalí se metió por el arroyo y anda suelto entre los edificios; detrás
+vienen otros, y las ratas del comedor aprovechan el lío. Tenés que encerrarlos a todos antes de que se acabe el turno.
+Cada nivel es una zona del campus y el último es la salida a la calle Francia, frente al mural.
+
+## Reglas (versión actual, fase 1)
+
+| Regla | Valor | Dónde |
+|---|---|---|
+| Tablero | 15 × 12 celdas; la fila de arriba es el HUD | `src/config.ts` |
+| Movimiento | Flechas o D-pad, una celda por vez; izquierda/derecha cambian hacia dónde mirás | `moveGuard` |
+| Trampas | 3. Espacio o TRAMPA la deja en la celda de adelante. Si atrapa, vuelve a tu stock | `dropTrap` |
+| Enemigos | Nivel N: N jabalíes + N/3 ratas. Nunca aparecen a menos de 3 celdas tuyas | `startLevel` |
+| Movimiento enemigo | Jabalí: 1 celda al azar cada 0,5 s (cada 0,25 s desde el nivel 5). Rata: además salta hasta 3 celdas cada 1 s | `tick` |
+| Atrapar | Pisarlo o que caiga en una trampa: +20 puntos y +2 s (tope 140 s) | `resolveCatches` |
+| Reloj | 140 s por nivel. Si llega a 0 perdés una vida y vuelve a 140 | `tick` |
+| Vidas | 3. Sin vidas, game over | `tick` |
+| Nivel 20+ | El campus se convierte en Mordor | `GameScene` |
+
+Cambios contra el TP en Wollok: los enemigos ya no se mueven todos cada 0,25 s (se veía como un temblor), no aparecen
+encima del guardia, los corazones no se dibujan fuera del tablero y se sacaron las teclas de trampa (`s`, `m`).
+
+## Ranking
+
+- Jugar no requiere cuenta. Para guardar el puntaje hay que entrar con Google o email y elegir un apodo
+  (3 a 16 letras sin acentos, números o `_`, único, no se cambia).
+- Se guarda el mejor puntaje de cada jugador. El ranking muestra el top 10 y tu posición.
+- Anti-trampa (en `firestore.rules`): sólo escribís tu propio puntaje, sólo para subirlo, múltiplo de 20, acorde al nivel
+  (menos de 14 × nivel × (nivel + 1)) y como mucho una vez cada 10 s. Alguien con conocimientos igual puede mandar un
+  puntaje falso pero plausible; para eso está la fase 2.
+
+## Fase 2: lo que viene
+
+Prioridad de arriba hacia abajo.
+
+1. **Arte**: sprites 32×32 con animaciones (caminar, quieto, atrapado) para guardia, jabalí y rata, con una misma paleta.
+   Se reemplazan por las mismas claves en `BootScene`. Música y sonidos propios o CC0.
+2. **Modo historia**: viñetas tipo cómic entre niveles; cada zona con su fondo:
+   Tornavías → Laboratorios → Comedor → Biblioteca → Estacionamiento → calle Francia (jefe final).
+3. **Dinámicas**:
+   - El jabalí huye cuando estás cerca y embiste si lo encerrás (hay que esquivarlo).
+   - Power-ups: mate (velocidad), choripán (carnada que atrae a los enemigos), credencial (trampa extra).
+   - Combos: atrapar varios seguidos multiplica los puntos.
+   - Jefe: "El Jabalí de Miguelete", con patrones de carga y varias vidas.
+4. **Social**: ranking semanal, desafío diario con la misma semilla para todos (el RNG con semilla ya está), etiqueta de
+   carrera o escuela en el perfil, compartir el puntaje como imagen.
+5. **Anti-trampa fuerte**: Firebase App Check y validar la partida en una Cloud Function (requiere plan Blaze).
+6. **Celular**: tablero vertical para jugar en portrait sin achicar, vibración al atrapar, PWA instalable offline.
+
+## Dirección de arte
+
+Pixel art cenital, paleta cálida de otoño (el hecho fue en junio), contornos negros de 1 px como el fondo del Tornavías
+que ya existe. Tipografía Press Start 2P.

@@ -1,0 +1,34 @@
+{
+  "name": "jabali-unsam",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-jabali \"vitest run --config vitest.rules.config.ts\"",
+    "test:e2e": "playwright test",
+    "assets": "node scripts/optimize-assets.mjs ../tpgame-losjabali/assets",
+    "prepush": "npm run typecheck && npm run lint && npm test"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "phaser": "^4.2.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@playwright/test": "^1.65.1",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "sharp": "^0.35.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.73.0",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}
