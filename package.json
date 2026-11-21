@@ -12,8 +12,7 @@
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore --project demo-jabali \"vitest run --config vitest.rules.config.ts\"",
     "test:e2e": "playwright test",
-    "sprites": "node scripts/make-sprites.mjs",
-    "assets": "node scripts/make-sprites.mjs && node scripts/optimize-assets.mjs ../tpgame-losjabali/assets",
+    "assets": "node scripts/optimize-assets.mjs ../tpgame-losjabali/assets",
     "prepush": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {

@@ -47,8 +47,7 @@ encima del guardia, los corazones no se dibujan fuera del tablero y se sacaron l
 ## Fase 2
 
 Hecho (v0.2):
-- Sprites originales en pixel art con animación de caminata (`scripts/make-sprites.mjs`). El guardia del TP era un
-  sprite de Nintendo y no se usa más.
+- Sprites del TP con animación de caricatura (bamboleo, aparición con rebote, el guardia se aplasta al dar cada paso).
 - Zonas del campus con tarjeta de historia al empezar cada nivel y tinte propio del fondo (`src/story.ts`).
 - Los jabalíes huyen del guardia (70 % de las veces, a 3 celdas o menos). Las ratas no.
 - Combo: atrapar dentro de los 3 s del anterior multiplica los puntos (x2, x3, x4).
@@ -59,7 +58,9 @@ Pendiente, de arriba hacia abajo:
 
 Prioridad de arriba hacia abajo.
 
-1. **Arte**: fondos propios por zona (hoy es el Tornavías con tinte), animación de atrapado, música y sonidos propios o CC0.
+1. **Arte (bloquea la publicación)**: el guardia del TP es un sprite de Luigi (Nintendo) y no puede ir público. Hay que
+   reemplazarlo por un guardia propio estilo caricatura, y de paso un jabalí más tierno en el mismo estilo que el del TP.
+   Después: fondos propios por zona (hoy es el Tornavías con tinte), música y sonidos propios o CC0.
 2. **Modo historia**: viñetas tipo cómic y jefe final en calle Francia.
 3. **Dinámicas**:
    - El jabalí embiste si lo encerrás (hay que esquivarlo).

@@ -5,21 +5,23 @@ import { dropTrap, moveGuard, newGame, tick, trapsLeft, type GameEvent, type Gam
 import type { Rng } from '../logic/rng';
 import { zoneFor } from '../story';
 import { onControl, type Control } from '../ui/controls';
-import { COLORS, isMuted, textButton, textStyle, toggleMute } from './ui';
+import { COLORS, fit, isMuted, textButton, textStyle, toggleMute } from './ui';
 
 const center = ({ x, y }: Cell) => ({ x: x * CELL + CELL / 2, y: y * CELL + CELL / 2 });
 const MOVE: Record<Exclude<Control, 'trap'>, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const SCALE = { guard: 4, jabali: 3, rata: 4, trap: 4, heart: 4, powerUp: 4 } as const;
+const SIZE = { jabali: CELL * 0.95, rata: CELL * 0.85 } as const; // box each sprite is fitted into
+const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
+const tex = (base: string, facing: 'left' | 'right') => `${base}${facing === 'right' ? 'Der' : 'Izq'}`;
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
   private rng: Rng = Math.random;
   private bg!: Phaser.GameObjects.Image;
-  private guard!: Phaser.GameObjects.Sprite;
-  private enemySprites = new Map<number, Phaser.GameObjects.Sprite>();
+  private guard!: Phaser.GameObjects.Image;
+  private enemySprites = new Map<number, Phaser.GameObjects.Image>();
   private moveTweens = new Map<Phaser.GameObjects.GameObject, Phaser.Tweens.Tween>();
   private trapSprites: Phaser.GameObjects.Image[] = [];
-  private powerUpSprite?: Phaser.GameObjects.Image;
+  private powerUpSprite?: Phaser.GameObjects.Text;
   private hearts: Phaser.GameObjects.Image[] = [];
   private stock: Phaser.GameObjects.Image[] = [];
   private hud!: Record<'clock' | 'score' | 'level' | 'combo', Phaser.GameObjects.Text>;
@@ -39,14 +41,14 @@ export class GameScene extends Phaser.Scene {
     this.bg = this.add.image(0, 0, 'tornaviasConBarra').setOrigin(0).setDisplaySize(width, height);
     this.add.rectangle(0, 0, width, CELL, 0x000000, 0.8).setOrigin(0).setDepth(20);
 
-    this.trapSprites = Array.from({ length: MAX_TRAPS }, () => this.add.image(0, 0, 'trap').setScale(SCALE.trap).setVisible(false));
-    this.guard = this.add.sprite(0, 0, 'guard', 0).setScale(SCALE.guard).setDepth(3);
+    this.trapSprites = Array.from({ length: MAX_TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
+    this.guard = this.add.image(0, 0, 'guardiaDer').setDepth(3).setOrigin(0.5, 0.9);
     this.placeGuard(false);
 
     // HUD (row 0)
     const y = CELL / 2;
-    this.hearts = Array.from({ length: LIVES }, (_, i) => this.add.image(32 + i * 46, y, 'heart').setScale(SCALE.heart).setDepth(21));
-    this.stock = Array.from({ length: MAX_TRAPS }, (_, i) => this.add.image(180 + i * 40, y, 'trap').setScale(2.2).setDepth(21));
+    this.hearts = Array.from({ length: LIVES }, (_, i) => fit(this.add.image(32 + i * 46, y, 'corazonLleno'), 40, 46).setDepth(21));
+    this.stock = Array.from({ length: MAX_TRAPS }, (_, i) => fit(this.add.image(180 + i * 40, y, 'trampa'), 36, 44).setDepth(21));
     this.hud = {
       clock: this.add.text(400, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(21),
       score: this.add.text(560, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(21),
@@ -151,7 +153,7 @@ export class GameScene extends Phaser.Scene {
     const sprite = this.enemySprites.get(id);
     if (!sprite) return;
     this.enemySprites.delete(id);
-    this.moveTweens.get(sprite)?.stop();
+    this.tweens.killTweensOf(sprite); // stop move + waddle before the catch spin
     this.moveTweens.delete(sprite);
     this.sound.play('grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15 });
     this.burst(sprite.x, sprite.y);
@@ -175,7 +177,7 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- rendering ----------
 
-  private moveTo(obj: Phaser.GameObjects.Sprite, to: { x: number; y: number }, duration: number) {
+  private moveTo(obj: Phaser.GameObjects.Image, to: { x: number; y: number }, duration: number) {
     // Only the previous *move* tween is stopped, so spawn/catch tweens (scale, alpha) are never cut short.
     this.moveTweens.get(obj)?.stop();
     this.moveTweens.set(obj, this.tweens.add({ targets: obj, ...to, duration }));
@@ -183,11 +185,14 @@ export class GameScene extends Phaser.Scene {
 
   private placeGuard(animate: boolean) {
     const { guard } = this.s;
-    this.guard.setFlipX(guard.facing === 'left');
-    const to = center(guard);
+    this.guard.setTexture(tex('guardia', guard.facing));
+    fit(this.guard, CELL * 0.95, CELL * 1.05);
+    const to = { x: center(guard).x, y: center(guard).y + CELL * 0.4 }; // origin is at the feet
     if (!animate) return this.guard.setPosition(to.x, to.y);
     this.moveTo(this.guard, to, 90);
-    this.guard.play('guard-step', true);
+    // Cartoon hop: quick squash and stretch on every step.
+    const sx = this.guard.scaleX, sy = this.guard.scaleY;
+    this.tweens.add({ targets: this.guard, scaleX: sx * 1.12, scaleY: sy * 0.88, duration: 60, yoyo: true });
   }
 
   /** Creates sprites for new enemies, moves existing ones, and shows traps and the power-up. */
@@ -197,12 +202,18 @@ export class GameScene extends Phaser.Scene {
       const to = center(e);
       let sp = this.enemySprites.get(e.id);
       if (!sp) {
-        sp = this.add.sprite(to.x, to.y, e.kind === 'jabali' ? 'boar' : 'rat').setDepth(2).setScale(0).play(`${e.kind}-walk`);
-        sp.anims.setProgress(Math.random()); // so they don't all trot in sync
-        this.tweens.add({ targets: sp, scale: SCALE[e.kind], duration: 250, ease: 'Back.easeOut' });
+        sp = fit(this.add.image(to.x, to.y, tex(e.kind, e.facing)), SIZE[e.kind], SIZE[e.kind]).setDepth(2);
+        const full = sp.scale;
+        sp.setScale(0);
+        this.tweens.add({ targets: sp, scale: full, duration: 250, ease: 'Back.easeOut' });
+        // Cartoon waddle, out of sync between animals (rats are jumpier).
+        this.tweens.add({
+          targets: sp, angle: { from: -7, to: 7 }, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
+          duration: e.kind === 'rata' ? 140 : 240, delay: Math.random() * 240,
+        });
         this.enemySprites.set(e.id, sp);
       }
-      sp.setFlipX(e.facing === 'left');
+      if (sp.texture.key !== tex(e.kind, e.facing)) sp.setTexture(tex(e.kind, e.facing));
       if (sp.x !== to.x || sp.y !== to.y) this.moveTo(sp, to, e.kind === 'rata' ? 120 : 200);
     }
     this.trapSprites.forEach((sp, i) => {
@@ -211,9 +222,9 @@ export class GameScene extends Phaser.Scene {
       if (t?.placed) sp.setPosition(center(t).x, center(t).y);
     });
     const p = this.s.powerUp;
-    if (p && this.powerUpSprite?.texture.key !== p.kind) {
+    if (p && this.powerUpSprite?.name !== p.kind) {
       this.powerUpSprite?.destroy();
-      this.powerUpSprite = this.add.image(center(p).x, center(p).y, p.kind).setScale(SCALE.powerUp).setDepth(1);
+      this.powerUpSprite = this.add.text(center(p).x, center(p).y, POWER_UP_ICON[p.kind], { fontSize: '48px' }).setOrigin(0.5).setDepth(1).setName(p.kind);
       this.tweens.add({ targets: this.powerUpSprite, y: '-=8', yoyo: true, repeat: -1, duration: 400 });
     }
     if (!p && this.powerUpSprite) {
@@ -224,7 +235,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateHud() {
-    this.hearts.forEach((h, i) => h.setTexture(i < this.s.lives ? 'heart' : 'heartEmpty'));
+    this.hearts.forEach((h, i) => h.setTexture(i < this.s.lives ? 'corazonLleno' : 'corazonVacio'));
     const left = trapsLeft(this.s);
     this.stock.forEach((t, i) => t.setVisible(i < this.s.traps.length).setAlpha(i < left ? 1 : 0.25));
     this.hud.clock.setText(`⏱${this.s.clock}`).setColor(this.s.clock <= 15 ? COLORS.danger : COLORS.fg);

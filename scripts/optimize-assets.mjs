@@ -11,9 +11,11 @@ mkdirSync(out, { recursive: true });
 
 // Backgrounds: cover-crop to the 1125x900 board, lossy WebP.
 const backgrounds = { tornaviasConBarra: 'tornaviasConBarra.png', fondoMenu: 'fondoMenu.png', mordor: 'mordor.jpg' };
-// Lossless WebP keeps hard pixel edges. Characters are NOT taken from the TP (its guard was a Nintendo sprite):
-// they are original art from scripts/make-sprites.mjs.
-const sprites = ['titulo'];
+// Pixel-art sprites: lossless WebP keeps hard edges.
+const sprites = [
+  'guardiaDer', 'guardiaIzq', 'jabaliDer', 'jabaliIzq', 'rataDer', 'rataIzq',
+  'trampa', 'corazonLleno', 'corazonVacio', 'titulo',
+];
 // ponytail: audio copied as-is (no ffmpeg dependency); re-encode to Opus when music is replaced.
 const audio = ['elJabali.mp3', 'wilhelm.mp3', 'jabaliGrito.mp3'];
 
@@ -31,11 +33,10 @@ for (const key of sprites) {
 }
 for (const file of audio) copyFileSync(join(src, file), join(out, file));
 
-// PWA icons: first frame of the original boar sprite on the game's dark background (run make-sprites first).
+// PWA icons: the jabalí on the game's dark background.
 mkdirSync('public/icons', { recursive: true });
 for (const size of [192, 512]) {
-  const boar = await sharp('public/assets/boar.png').extract({ left: 0, top: 0, width: 21, height: 13 })
-    .resize(Math.round(size * 0.8), null, { kernel: 'nearest' }).toBuffer();
+  const boar = await sharp(join(src, 'jabaliDer.png')).resize(Math.round(size * 0.8), null, { kernel: 'nearest' }).toBuffer();
   await sharp({ create: { width: size, height: size, channels: 4, background: '#1b1b24' } })
     .composite([{ input: boar, gravity: 'center' }]).png().toFile(`public/icons/icon-${size}.png`);
 }

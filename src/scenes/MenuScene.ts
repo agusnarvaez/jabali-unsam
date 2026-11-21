@@ -27,7 +27,7 @@ const HOW_TO = [
 export class MenuScene extends Phaser.Scene {
   private selected = 0;
   private items: { label: () => string; action: () => void; text?: Phaser.GameObjects.Text }[] = [];
-  private cursor!: Phaser.GameObjects.Sprite;
+  private cursor!: Phaser.GameObjects.Image;
   private help?: Phaser.GameObjects.Container;
   private player: Player | null = null;
 
@@ -56,7 +56,8 @@ export class MenuScene extends Phaser.Scene {
         .on('pointerover', () => this.select(i))
         .on('pointerdown', () => this.activate(i));
     });
-    this.cursor = this.add.sprite(0, 0, 'boar').setScale(3).play('jabali-walk');
+    this.cursor = fit(this.add.image(0, 0, 'jabaliDer'), 80, 56);
+    this.tweens.add({ targets: this.cursor, angle: { from: -6, to: 6 }, yoyo: true, repeat: -1, duration: 260, ease: 'Sine.easeInOut' });
     this.select(0);
 
     const stopPlayer = onPlayer((p) => {
