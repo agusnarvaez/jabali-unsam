@@ -51,7 +51,13 @@ interface Actor {
   phase: number; // walk cycle
   pop: number; // 0..1 spawn grow, tweened
   right: boolean;
+  seed: number; // de-syncs idle loops between animals
+  head: number; tilt: number; // smoothed, so poses blend instead of snapping
+  speed: number; // last frame's, to spot sudden stops
+  tint: number; // each animal's own shade
 }
+// Subtle coat shades so a pack of jabalíes doesn't look copy-pasted.
+const COATS = [0xffffff, 0xf2e2d2, 0xe6d6c6, 0xfff2e6, 0xd8ccc0];
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
@@ -247,7 +253,7 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- rendering ----------
 
-  private makeActor(base: Actor['base']): Actor {
+  private makeActor(base: Actor['base'], id = 0, pace = 1): Actor {
     const sprite = this.add.container(0, 0);
     const parts = new Map<string, Phaser.GameObjects.Image>();
     let scale = 1, w: number;
@@ -269,14 +275,18 @@ export class GameScene extends Phaser.Scene {
       w = base === 'jabali' ? CELL * 1.1 : CELL * 0.8;
     }
     const shadow = this.add.ellipse(0, 0, w * 0.7, CELL * 0.22, 0x000000, 0.3);
-    return { base, sprite, parts, shadow, sx: scale, sy: scale, phase: Math.random() * 6, pop: 0, right: true };
+    const size = base === 'guardia' ? 1 : 1.1 - (pace - 0.85) * 0.66; // the slow ones are the big ones
+    return {
+      base, sprite, parts, shadow, sx: scale * size, sy: scale * size, phase: Math.random() * 6, pop: 0, right: true,
+      seed: Math.random() * 10, head: 0, tilt: 0, speed: 0, tint: base === 'guardia' ? 0xffffff : COATS[id % COATS.length],
+    };
   }
 
   /** Creates sprites for new enemies and shows traps and the power-up (positions are drawn every frame). */
   private syncWorld() {
     for (const e of this.s.enemies) {
       if (e.caught || this.actors.has(e.id)) continue;
-      const a = this.makeActor(e.kind);
+      const a = this.makeActor(e.kind, e.id, e.pace);
       this.tweens.add({ targets: a, pop: 1, duration: 300, ease: 'Back.easeOut', delay: e.id * 40 });
       this.actors.set(e.id, a);
     }
@@ -305,15 +315,16 @@ export class GameScene extends Phaser.Scene {
     this.netAim.setPosition(px(spot.x), px(spot.y) + CELL * 0.3).setDepth(px(g.y)).setVisible(g.stun <= 0);
     for (const e of this.s.enemies) {
       const a = this.actors.get(e.id);
-      if (a && !e.caught) this.animate(a, e, dt, e.kind === 'rata' ? 3 : 2.5, e.mode);
+      if (a && !e.caught) this.animate(a, e, dt, e.kind === 'rata' ? 3 : 2.5, e.mode, Math.hypot(e.x - g.x, e.y - g.y));
     }
     const p = this.s.powerUp;
     if (p && p.ttl < 3) this.powerUpSprite?.setAlpha(Math.floor(p.ttl * 4) % 2 ? 0.3 : 1); // blink before expiring
   }
 
   /** Cartoon motion from velocity: lean and squash while moving; puppets swing legs and arms, the rat hops. */
-  private animate(a: Actor, b: Body, dt: number, topSpeed: number, mode: string) {
+  private animate(a: Actor, b: Body, dt: number, topSpeed: number, mode: string, guardDistance = Infinity) {
     const speed = Math.hypot(b.vx, b.vy);
+    const now = this.time.now / 1000 + a.seed;
     const k = Math.min(1, speed / topSpeed);
     a.phase += dt * (4 + speed * 3.2);
     const rig = a.base === 'rata' ? undefined : RIGS[a.base];
@@ -342,7 +353,19 @@ export class GameScene extends Phaser.Scene {
     } else if (mode === 'crouch') { // squats to put the trap down, then springs back up
       const c = Math.sin((1 - this.s.guard.crouch / CROUCH_TIME) * Math.PI);
       [stretchX, stretchY, head, legSwing, legSpeed] = [1 + 0.1 * c, 1 - 0.25 * c, 0.35 * c, 0, 0];
+    } else if (mode === 'graze') { // nose down, rooting; every few seconds a head shake
+      legSwing = 0;
+      head = now % 3 < 0.35 ? Math.sin(now * 40) * 0.25 : 0.45 + Math.sin(now * 11) * 0.08;
     } else if (mode === 'dash' && Math.random() < 0.3) this.dust(x, y);
+    else if (mode === 'walk' && a.base === 'jabali' && guardDistance < 4.5) head = -0.15; // head up: it has seen you
+    if (mode === 'walk' && speed < 0.3) stretchY *= 1 + Math.sin(now * 2.5) * 0.02; // breathing when still
+    if (a.speed - speed > dt * 6 && speed > 1) this.dust(x, y); // skids when it brakes hard
+    a.speed = speed;
+    // Blend toward the new pose: no snapping between walk, root, alert, charge.
+    const blend = 1 - Math.exp(-dt * (mode === 'walk' || mode === 'flee' || mode === 'charge' ? 12 : 40)); // shakes stay sharp
+    a.head += (head - a.head) * blend;
+    a.tilt += (angle - a.tilt) * blend;
+    [head, angle] = [a.head, a.tilt];
     if (rig) {
       const t = mode === 'windup' || mode === 'stun' ? this.time.now / 60 : a.phase * legSpeed;
       for (const part of rig.parts) {
@@ -352,7 +375,7 @@ export class GameScene extends Phaser.Scene {
         if (part.role === 'body') img.setY(img.getData('y0') - Math.abs(Math.cos(a.phase)) * 6 * k); // bounces on the legs
       }
     }
-    a.parts.forEach((img) => (tint ? img.setTint(tint) : img.clearTint()));
+    a.parts.forEach((img) => img.setTint(tint ?? a.tint));
     a.sprite.setPosition(x, y - hop * CELL * 0.18).setAngle(angle).setDepth(y)
       .setScale(a.sx * stretchX * a.pop * (a.right ? 1 : -1), a.sy * stretchY * a.pop);
     a.shadow.setPosition(x, y).setDepth(y - 1).setScale((1 - hop * 0.25) * a.pop);

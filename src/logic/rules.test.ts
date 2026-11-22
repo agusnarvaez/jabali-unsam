@@ -197,6 +197,26 @@ describe('animals', () => {
     expect(dist(s.enemies[0], s.guard)).toBeGreaterThan(2);
   });
 
+  it('each one has its own pace, and they stop to graze now and then', () => {
+    const paces = Array.from({ length: 20 }, (_, seed) => newGame(seeded(seed)).enemies[0].pace);
+    expect(new Set(paces).size).toBe(20);
+    expect(paces.every((p) => p >= 0.85 && p <= 1.15)).toBe(true);
+
+    const r = rng();
+    const s = newGame(r);
+    s.guard.x = -100; // far away: just wandering
+    s.enemies = Array.from({ length: 8 }, (_, id) => makeEnemy(id, 'jabali', { x: 1 + id * 1.5, y: 6 }));
+    const grazed = new Set<number>();
+    for (let t = 0; t < 10; t += STEP) {
+      step(s, NONE, STEP, r);
+      s.enemies.filter((e) => e.mode === 'graze').forEach((e) => {
+        grazed.add(e.id);
+        expect(Math.hypot(e.vx, e.vy)).toBeLessThan(3); // slowing down to a stop
+      });
+    }
+    expect(grazed.size).toBeGreaterThanOrEqual(6);
+  });
+
   it('a cornered jabalí winds up, charges, knocks the guard down, then is tired', () => {
     const r = rng();
     const s = newGame(r);

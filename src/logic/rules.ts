@@ -9,13 +9,16 @@ import type { Rng } from './rng';
 
 export type EnemyKind = 'jabali' | 'rata';
 export type PowerUpKind = 'mate' | 'credencial';
-/** walk/flee: normal; windup → charge → tired: a cornered jabalí's attack; dash: a rat's sprint. */
-export type EnemyMode = 'walk' | 'flee' | 'windup' | 'charge' | 'tired' | 'dash';
+/** walk/flee: normal; graze: stops to sniff and root; windup → charge → tired: a cornered jabalí's attack; dash: a rat's sprint. */
+export type EnemyMode = 'walk' | 'graze' | 'flee' | 'windup' | 'charge' | 'tired' | 'dash';
 
 export interface Body extends Vec { vx: number; vy: number }
 /** stun: knocked down; swing: net in the air; crouch: putting a trap down (seconds left of each). */
 export interface Guard extends Body { face: Vec; stun: number; swing: number; crouch: number }
-export interface Enemy extends Body { id: number; kind: EnemyKind; heading: Vec; mode: EnemyMode; timer: number; caught: boolean }
+/** pace: this animal's own speed (personality, fixed); gait: how fast it is going right now when wandering. */
+export interface Enemy extends Body {
+  id: number; kind: EnemyKind; heading: Vec; mode: EnemyMode; timer: number; caught: boolean; pace: number; gait: number;
+}
 export interface Trap extends Vec { id: number; placed: boolean }
 export interface PowerUp extends Vec { kind: PowerUpKind; ttl: number }
 
@@ -64,8 +67,8 @@ const pointAwayFromGuard = (s: GameState, rng: Rng, min: number) => {
   return p;
 };
 
-export const makeEnemy = (id: number, kind: EnemyKind, at: Vec): Enemy =>
-  ({ id, kind, ...at, vx: 0, vy: 0, heading: { x: -1, y: 0 }, mode: 'walk', timer: 0, caught: false });
+export const makeEnemy = (id: number, kind: EnemyKind, at: Vec, pace = 1): Enemy =>
+  ({ id, kind, ...at, vx: 0, vy: 0, heading: { x: -1, y: 0 }, mode: 'walk', timer: 0, caught: false, pace, gait: 1 });
 
 function startLevel(s: GameState, rng: Rng) {
   s.clock = CLOCK_START;
@@ -77,7 +80,7 @@ function startLevel(s: GameState, rng: Rng) {
     ...Array<EnemyKind>(s.level).fill('jabali'),
     ...Array<EnemyKind>(Math.floor(s.level / 3)).fill('rata'),
   ];
-  s.enemies = kinds.map((kind, id) => makeEnemy(id, kind, pointAwayFromGuard(s, rng, SPAWN_MIN_DISTANCE)));
+  s.enemies = kinds.map((kind, id) => makeEnemy(id, kind, pointAwayFromGuard(s, rng, SPAWN_MIN_DISTANCE), 0.85 + rng() * 0.3));
 }
 
 // ---------- physics ----------
@@ -141,7 +144,7 @@ function stepGuard(s: GameState, input: Vec, dt: number) {
 
 function stepJabali(s: GameState, e: Enemy, dt: number, rng: Rng): GameEvent[] {
   const g = s.guard;
-  const speed = jabaliSpeed(s.level);
+  const speed = jabaliSpeed(s.level) * e.pace;
   const d = dist(e, g);
   e.timer -= dt;
   switch (e.mode) {
@@ -167,13 +170,17 @@ function stepJabali(s: GameState, e: Enemy, dt: number, rng: Rng): GameEvent[] {
         return [{ type: 'windup', enemy: e }];
       }
       if (d < FLEE_RADIUS) {
-        e.mode = 'flee';
+        [e.mode, e.timer, e.gait] = ['flee', 0.7, 1.3]; // once out of reach it keeps running a little
         e.heading = norm({ x: e.x - g.x, y: e.y - g.y });
         steer(e, scale(e.heading, speed * FLEE_BOOST), dt);
       } else {
-        e.mode = 'walk';
-        if (e.timer <= 0) [e.heading, e.timer] = [randomHeading(rng), 0.6 + rng() * 1.2];
-        steer(e, scale(e.heading, speed), dt);
+        // Wandering: now and then it stops to sniff the ground; otherwise it ambles or trots somewhere new.
+        if (e.timer <= 0) {
+          if (e.mode !== 'graze' && rng() < 0.35) [e.mode, e.timer] = ['graze', 1 + rng() * 2];
+          else [e.mode, e.heading, e.gait, e.timer] = ['walk', randomHeading(rng), 0.5 + rng() * 0.9, 0.6 + rng() * 1.4];
+        }
+        if (e.mode === 'flee') e.mode = 'walk';
+        steer(e, e.mode === 'graze' ? { x: 0, y: 0 } : scale(e.heading, speed * e.gait), dt);
       }
   }
   const hitWall = integrate(e, dt, true);
@@ -191,7 +198,7 @@ function stepRata(e: Enemy, dt: number, rng: Rng) {
       [e.vx, e.vy] = [e.heading.x * RAT_DASH_SPEED, e.heading.y * RAT_DASH_SPEED];
     }
   }
-  if (e.mode === 'walk') steer(e, scale(e.heading, RAT_SPEED), dt);
+  if (e.mode === 'walk') steer(e, scale(e.heading, RAT_SPEED * e.pace), dt);
   if (integrate(e, dt, true)) e.heading = norm({ x: e.vx, y: e.vy });
 }
 
