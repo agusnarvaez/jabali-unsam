@@ -70,6 +70,10 @@ describe('guard physics', () => {
     run(s, 0.5, { x: 1, y: 1 });
     expect(Math.hypot(s.guard.vx, s.guard.vy)).toBeCloseTo(GUARD_SPEED);
     expect(s.guard.face.x).toBeCloseTo(Math.SQRT1_2);
+    run(s, 0.3, { x: 0, y: -1 });
+    expect(s.guard.side).toBe(1); // straight up keeps the side he was looking
+    run(s, 0.3, { x: -1, y: -1 });
+    expect(s.guard.side).toBe(-1);
   });
 
   it('stays inside the board and out of the HUD', () => {
@@ -103,6 +107,7 @@ describe('catching with the net', () => {
     const s = game(r);
     s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x - 0.75, y: s.guard.y })];
     keepLevelAlive(s);
+    s.guard.face = { x: 0, y: -1 }; // walking up doesn't turn the drawing: the net still goes to his right
     expect(types(swingNet(s, r))).toEqual(['netSwing']);
     s.enemies[0] = inNet(s, 0);
     expect(swingNet(s, r)).toEqual([]); // still swinging
@@ -293,7 +298,7 @@ describe('score plausibility (mirrors firestore.rules)', () => {
     const s = game(r);
     while (s.level < 60) {
       const e = s.enemies.find((x) => !x.caught)!;
-      Object.assign(s.guard, { x: e.x - 0.75, y: e.y, face: { x: 1, y: 0 }, stun: 0, swing: 0, crouch: 0 });
+      Object.assign(s.guard, { x: e.x - 0.75, y: e.y, side: 1, stun: 0, swing: 0, crouch: 0 });
       swingNet(s, r);
       expect(s.score).toBeLessThan(SCORE_CAP_FACTOR * s.level * (s.level + 1));
       expect(s.score % 20).toBe(0);
@@ -367,7 +372,7 @@ describe('drawn zones', () => {
     for (let seed = 0; seed < 50; seed++) {
       const s = newGame(seeded(seed));
       if (seed % 2) { // jump to level 2 by netting the only jabalí
-        Object.assign(s.guard, { x: s.enemies[0].x - 0.75, y: s.enemies[0].y, face: { x: 1, y: 0 } });
+        Object.assign(s.guard, { x: s.enemies[0].x - 0.75, y: s.enemies[0].y, side: 1 });
         swingNet(s, seeded(seed));
         expect(s.level).toBe(2);
       }

@@ -14,8 +14,11 @@ export type PowerUpKind = 'mate' | 'credencial';
 export type EnemyMode = 'walk' | 'graze' | 'flee' | 'windup' | 'charge' | 'tired' | 'dash';
 
 export interface Body extends Vec { vx: number; vy: number }
-/** stun: knocked down; swing: net in the air; crouch: putting a trap down (seconds left of each). */
-export interface Guard extends Body { face: Vec; stun: number; swing: number; crouch: number }
+/**
+ * face: last direction walked; side: which way the drawing looks (1 right, -1 left): the net and traps go that way.
+ * stun: knocked down; swing: net in the air; crouch: putting a trap down (seconds left of each).
+ */
+export interface Guard extends Body { face: Vec; side: 1 | -1; stun: number; swing: number; crouch: number }
 /** pace: this animal's own speed (personality, fixed); gait: how fast it is going right now when wandering. */
 export interface Enemy extends Body {
   id: number; kind: EnemyKind; heading: Vec; mode: EnemyMode; timer: number; caught: boolean; pace: number; gait: number;
@@ -56,7 +59,7 @@ export interface GameState {
 export function newGame(rng: Rng): GameState {
   const s: GameState = {
     level: 1, score: 0, lives: LIVES, clock: CLOCK_START, time: 0, combo: 0, lastCatchAt: -Infinity,
-    guard: { x: 7.5, y: 10.3, vx: 0, vy: 0, face: { x: 1, y: 0 }, stun: 0, swing: 0, crouch: 0 },
+    guard: { x: 7.5, y: 10.3, vx: 0, vy: 0, face: { x: 1, y: 0 }, side: 1, stun: 0, swing: 0, crouch: 0 },
     enemies: [], traps: [], obstacles: [], powerUp: null, nextPowerUp: POWERUP_EVERY, over: false,
   };
   startLevel(s, rng);
@@ -144,6 +147,7 @@ function stepGuard(s: GameState, input: Vec, dt: number) {
     accelerate(g, { x: 0, y: 0 }, GUARD_FRICTION * 2, dt);
   } else if (len(dir)) {
     g.face = dir;
+    if (dir.x) g.side = dir.x > 0 ? 1 : -1;
     accelerate(g, scale(dir, GUARD_SPEED), GUARD_ACCEL, dt);
   } else {
     accelerate(g, { x: 0, y: 0 }, GUARD_FRICTION, dt);
@@ -252,8 +256,8 @@ function resolveContacts(s: GameState, rng: Rng): GameEvent[] {
   return maybeLevelUp(s, events, rng);
 }
 
-/** Where the net lands: a circle just in front of the guard. */
-export const netSpot = (g: Guard): Vec => ({ x: g.x + g.face.x * NET_REACH, y: g.y + g.face.y * NET_REACH });
+/** Where the net lands: a circle just in front of the guard, on the side he is looking. */
+export const netSpot = (g: Guard): Vec => ({ x: g.x + g.side * NET_REACH, y: g.y });
 
 /** Swings the net: catches every free enemy inside it (a charging jabalí too, if you time it). */
 export function swingNet(s: GameState, rng: Rng): GameEvent[] {
@@ -294,8 +298,8 @@ export function dropTrap(s: GameState, rng: Rng): GameEvent[] {
   const trap = s.traps.find((t) => !t.placed);
   if (s.over || g.stun > 0 || g.crouch > 0 || g.swing > 0 || !trap) return [];
   const at = {
-    x: Math.min(BOUNDS.maxX, Math.max(BOUNDS.minX, g.x + g.face.x * 0.9)),
-    y: Math.min(BOUNDS.maxY, Math.max(BOUNDS.minY, g.y + g.face.y * 0.9)),
+    x: Math.min(BOUNDS.maxX, Math.max(BOUNDS.minX, g.x + g.side * 0.9)),
+    y: g.y,
   };
   if (s.traps.some((t) => t.placed && dist(t, at) < 0.8) || clearance(at, s.obstacles) < 0) return [];
   Object.assign(trap, at, { placed: true });

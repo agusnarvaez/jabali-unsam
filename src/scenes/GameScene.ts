@@ -312,8 +312,12 @@ export class GameScene extends Phaser.Scene {
     const g = this.s.guard;
     this.animate(this.guard, g, dt, GUARD_SPEED, g.stun > 0 ? 'stun' : g.crouch > 0 ? 'crouch' : 'walk');
     if (g.swing > 0) this.swingArm(1 - g.swing / NET_TIME);
+    // The ring on the floor shows what the net would catch; it lights up when an animal is inside.
     const spot = netSpot(g);
-    this.netAim.setPosition(px(spot.x), px(spot.y) + CELL * 0.3).setDepth(px(g.y)).setVisible(g.stun <= 0);
+    const target = this.s.enemies.some((e) => !e.caught && Math.hypot(e.x - spot.x, e.y - spot.y) < NET_RADIUS);
+    this.netAim.setPosition(px(spot.x), px(spot.y) + CELL * 0.3).setDepth(px(g.y) + CELL * 0.3 - 2).setVisible(g.stun <= 0)
+      .setStrokeStyle(target ? 5 : 3, target ? 0xe8a33d : 0xf4ecd8, target ? 0.95 : 0.45)
+      .setFillStyle(target ? 0xe8a33d : 0xf4ecd8, target ? 0.25 : 0.08);
     for (const e of this.s.enemies) {
       const a = this.actors.get(e.id);
       if (a && !e.caught) this.animate(a, e, dt, e.kind === 'rata' ? 3 : 2.5, e.mode, Math.hypot(e.x - g.x, e.y - g.y));
@@ -330,7 +334,8 @@ export class GameScene extends Phaser.Scene {
     a.phase += dt * (4 + speed * 3.2);
     const rig = a.base === 'rata' ? undefined : RIGS[a.base];
     const hop = Math.abs(Math.sin(a.phase)) * k * (rig ? 0.3 : 1); // puppets walk with their legs, the rat hops
-    if (Math.abs(b.vx) > 0.15) a.right = b.vx > 0;
+    if (a === this.guard) a.right = this.s.guard.side > 0; // the drawing looks where the net goes
+    else if (Math.abs(b.vx) > 0.15) a.right = b.vx > 0;
     let x = px(b.x), angle = (rig ? 0 : Math.sin(a.phase) * 8 * k) + b.vx * 1.5;
     const y = px(b.y) + CELL * 0.35;
     let stretchX = 1 + (1 - hop) * 0.06 * k, stretchY = 1 - (1 - hop) * 0.06 * k;
@@ -387,7 +392,8 @@ export class GameScene extends Phaser.Scene {
     const arm = this.guard.parts.get('guardia-3');
     const torso = this.guard.parts.get('guardia-2');
     if (!arm || !torso) return;
-    const rot = p < 0.3 ? -0.9 * (p / 0.3) : -0.9 + 2.4 * Math.sin(((p - 0.3) / 0.7) * Math.PI * 0.5);
+    // Up over the head, then down onto the floor in front, where the ring is.
+    const rot = p < 0.3 ? -1.3 * (p / 0.3) : -1.3 + 2.9 * Math.sin(((p - 0.3) / 0.7) * Math.PI * 0.5);
     arm.setRotation(p > 0.85 ? rot * (1 - (p - 0.85) / 0.15) : rot);
     torso.setRotation(Math.max(0, rot) * 0.12); // leans into it
   }
