@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
-import { CELL, COMBO_WINDOW, CROUCH_TIME, GUARD_SPEED, LIVES, MAX_TRAPS, NET_RADIUS, NET_TIME, STEP } from '../config';
+import { CELL, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, GUARD_SPEED, LIVES, MAX_TRAPS, STEP, TACKLE_DISTANCE } from '../config';
 import type { Vec } from '../logic/board';
-import { dropTrap, netSpot, newGame, step, swingNet, trapsLeft, type Body, type GameEvent, type GameState } from '../logic/rules';
+import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState } from '../logic/rules';
 import type { Rng } from '../logic/rng';
 import { zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
@@ -16,7 +16,7 @@ const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
  * the pivot it turns around (fraction of its size), and what it does: swing (legs/arms, with a phase and amount),
  * head (nods) or body (bounces). Pieces are listed back to front; `feet` is the point that touches the floor.
  */
-interface RigPart { key: string; x: number; y: number; ox: number; oy: number; role: 'body' | 'head' | 'swing'; phase?: number; amp?: number }
+interface RigPart { key: string; tex?: string; x: number; y: number; ox: number; oy: number; role: 'body' | 'head' | 'swing'; phase?: number; amp?: number }
 interface Rig { parts: RigPart[]; feet: Vec; scale: number }
 const leg = (key: string, x: number, y: number, phase: number, amp = 1): RigPart => ({ key, x, y, ox: 0.5, oy: 0.08, role: 'swing', phase, amp });
 const RIGS: Record<'jabali' | 'guardia', Rig> = {
@@ -29,14 +29,15 @@ const RIGS: Record<'jabali' | 'guardia', Rig> = {
       { key: 'jabali-1', x: 620, y: 30, ox: 0.2, oy: 0.75, role: 'head' },
     ],
   },
-  guardia: { // arms swing against the legs; the net arm barely moves
+  guardia: { // arms swing against the legs
     feet: { x: 545, y: 1164 }, scale: (CELL * 1.5) / (1094 / 4),
     parts: [
       { ...leg('guardia-1', 330, 470, 0, 0.8), oy: 0.1 },
       leg('guardia-4', 370, 800, Math.PI), { key: 'guardia-2', x: 337, y: 445, ox: 0.5, oy: 0.5, role: 'body' },
       leg('guardia-5', 520, 800, 0),
       { key: 'guardia-0', x: 372, y: 70, ox: 0.45, oy: 0.9, role: 'head' },
-      { key: 'guardia-3', x: 600, y: 290, ox: 0.14, oy: 0.44, role: 'swing', phase: Math.PI, amp: 0.3 },
+      // ponytail: the sheet's near arm holds a net; until there is an empty-handed one, it reuses the far arm's drawing
+      { key: 'guardia-near-arm', tex: 'guardia-1', x: 555, y: 472, ox: 0.5, oy: 0.1, role: 'swing', phase: Math.PI, amp: 0.8 },
     ],
   },
 };
@@ -66,7 +67,7 @@ export class GameScene extends Phaser.Scene {
   private guard!: Actor;
   private actors = new Map<number, Actor>();
   private trapSprites: Phaser.GameObjects.Image[] = [];
-  private netAim!: Phaser.GameObjects.Ellipse; // faint mark where the net lands
+  private aim!: Phaser.GameObjects.Graphics; // where a dive would land; lights up when an animal is in the way
   private powerUpSprite?: Phaser.GameObjects.Text;
   private hearts: Phaser.GameObjects.Image[] = [];
   private stock: Phaser.GameObjects.Image[] = [];
@@ -89,7 +90,7 @@ export class GameScene extends Phaser.Scene {
     this.bg = this.add.image(0, 0, 'tornaviasConBarra').setOrigin(0).setDisplaySize(width, height);
     this.add.rectangle(0, 0, width, CELL, 0x000000, 0.8).setOrigin(0).setDepth(1000);
 
-    this.netAim = this.add.ellipse(0, 0, px(NET_RADIUS * 2), px(NET_RADIUS * 1.2)).setStrokeStyle(3, 0xf4ecd8, 0.35);
+    this.aim = this.add.graphics();
     this.trapSprites = Array.from({ length: MAX_TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
     this.guard = this.makeActor('guardia');
     this.guard.pop = 1;
@@ -114,7 +115,7 @@ export class GameScene extends Phaser.Scene {
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = kb.addKeys({ up: K.UP, down: K.DOWN, left: K.LEFT, right: K.RIGHT, w: K.W, a: K.A, s: K.S, d: K.D }) as typeof this.keys;
     for (const key of ['UP', 'DOWN', 'LEFT', 'RIGHT', 'W', 'A', 'S', 'D']) kb.on(`keydown-${key}`, () => this.control('up'));
-    for (const key of ['SPACE', 'J']) kb.on(`keydown-${key}`, () => this.control('net'));
+    for (const key of ['SPACE', 'J']) kb.on(`keydown-${key}`, () => this.control('tackle'));
     for (const key of ['E', 'K', 'ENTER']) kb.on(`keydown-${key}`, () => this.control('trap'));
     kb.on('keydown-P', () => this.togglePause());
     kb.on('keydown-ESC', () => this.togglePause());
@@ -155,7 +156,7 @@ export class GameScene extends Phaser.Scene {
     if (this.overlay?.name === 'intro') return this.closeOverlay(); // any input dismisses the zone intro
     if (this.overlay || this.s.over) return;
     if (c === 'trap') this.handle(dropTrap(this.s, this.rng));
-    if (c === 'net') this.handle(swingNet(this.s, this.rng));
+    if (c === 'tackle') this.handle(tackle(this.s));
   }
 
   private togglePause() {
@@ -210,7 +211,8 @@ export class GameScene extends Phaser.Scene {
     for (const ev of events) {
       if (ev.type === 'catch') this.onCatch(ev.enemy.id, ev.points, ev.combo);
       if (ev.type === 'trapPlaced') this.sound.play('grito', { volume: 0.2, rate: 1.8 });
-      if (ev.type === 'netSwing') this.whoosh();
+      if (ev.type === 'dive') this.sound.play('grito', { volume: 0.15, rate: 2.2 });
+      if (ev.type === 'landed') for (let i = 0; i < 6; i++) this.dust(this.guard.sprite.x + (i - 3) * 8, this.guard.sprite.y);
       if (ev.type === 'windup') this.floatText(px(ev.enemy.x), px(ev.enemy.y) - 50, '!', COLORS.danger);
       if (ev.type === 'guardHit') {
         this.cameras.main.shake(200, 0.012);
@@ -266,7 +268,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       const rig = RIGS[base];
       for (const part of rig.parts) {
-        const img = this.add.image(0, 0, part.key).setOrigin(part.ox, part.oy);
+        const img = this.add.image(0, 0, part.tex ?? part.key).setOrigin(part.ox, part.oy);
         img.setPosition((part.x + img.width * 4 * part.ox - rig.feet.x) / 4, (part.y + img.height * 4 * part.oy - rig.feet.y) / 4);
         img.setData('y0', img.y);
         parts.set(part.key, img);
@@ -310,14 +312,8 @@ export class GameScene extends Phaser.Scene {
 
   private draw(dt: number) {
     const g = this.s.guard;
-    this.animate(this.guard, g, dt, GUARD_SPEED, g.stun > 0 ? 'stun' : g.crouch > 0 ? 'crouch' : 'walk');
-    if (g.swing > 0) this.swingArm(1 - g.swing / NET_TIME);
-    // The ring on the floor shows what the net would catch; it lights up when an animal is inside.
-    const spot = netSpot(g);
-    const target = this.s.enemies.some((e) => !e.caught && Math.hypot(e.x - spot.x, e.y - spot.y) < NET_RADIUS);
-    this.netAim.setPosition(px(spot.x), px(spot.y) + CELL * 0.3).setDepth(px(g.y) + CELL * 0.3 - 2).setVisible(g.stun <= 0)
-      .setStrokeStyle(target ? 5 : 3, target ? 0xe8a33d : 0xf4ecd8, target ? 0.95 : 0.45)
-      .setFillStyle(target ? 0xe8a33d : 0xf4ecd8, target ? 0.25 : 0.08);
+    this.animate(this.guard, g, dt, GUARD_SPEED, g.dive > 0 ? 'dive' : g.land > 0 ? 'land' : g.stun > 0 ? 'stun' : g.crouch > 0 ? 'crouch' : 'walk');
+    this.drawAim();
     for (const e of this.s.enemies) {
       const a = this.actors.get(e.id);
       if (a && !e.caught) this.animate(a, e, dt, e.kind === 'rata' ? 3 : 2.5, e.mode, Math.hypot(e.x - g.x, e.y - g.y));
@@ -356,6 +352,11 @@ export class GameScene extends Phaser.Scene {
       angle = Math.sin(this.time.now / 40) * 20;
       tint = 0xffb0b0;
       [head, legSwing, legSpeed] = [Math.sin(this.time.now / 70) * 0.3, 1.1, 0];
+    } else if (mode === 'dive' || mode === 'land') { // flying (or face down) toward where he was walking
+      const f = this.s.guard.face;
+      angle = (Math.atan2(f.x, -f.y) * 180) / Math.PI * 0.9;
+      [stretchX, stretchY, head, legSwing, legSpeed] = [1, mode === 'dive' ? 1.08 : 0.95, -0.25, mode === 'land' ? 0.15 : 0.05, 2];
+      if (mode === 'dive' && Math.random() < 0.6) this.dust(x, y);
     } else if (mode === 'crouch') { // squats to put the trap down, then springs back up
       const c = Math.sin((1 - this.s.guard.crouch / CROUCH_TIME) * Math.PI);
       [stretchX, stretchY, head, legSwing, legSpeed] = [1 + 0.1 * c, 1 - 0.25 * c, 0.35 * c, 0, 0];
@@ -379,6 +380,8 @@ export class GameScene extends Phaser.Scene {
         if (part.role === 'swing') img.setRotation(Math.sin(t + part.phase!) * legSwing * part.amp!);
         if (part.role === 'head') img.setRotation(head);
         if (part.role === 'body') img.setY(img.getData('y0') - Math.abs(Math.cos(a.phase)) * 6 * k); // bounces on the legs
+        if ((mode === 'dive' || mode === 'land') && part.key.includes('arm')) img.setRotation(-2.6 + Math.sin(t * 3) * 0.1);
+        if ((mode === 'dive' || mode === 'land') && part.key === 'guardia-1') img.setRotation(-2.4); // reaching out
       }
     }
     a.parts.forEach((img) => img.setTint(tint ?? a.tint));
@@ -387,15 +390,23 @@ export class GameScene extends Phaser.Scene {
     a.shadow.setPosition(x, y).setDepth(y - 1).setScale((1 - hop * 0.25) * a.pop);
   }
 
-  /** Net arm: winds back, then slams the net down in front (p goes 0 → 1 over the swing). */
-  private swingArm(p: number) {
-    const arm = this.guard.parts.get('guardia-3');
-    const torso = this.guard.parts.get('guardia-2');
-    if (!arm || !torso) return;
-    // Up over the head, then down onto the floor in front, where the ring is.
-    const rot = p < 0.3 ? -1.3 * (p / 0.3) : -1.3 + 2.9 * Math.sin(((p - 0.3) / 0.7) * Math.PI * 0.5);
-    arm.setRotation(p > 0.85 ? rot * (1 - (p - 0.85) / 0.15) : rot);
-    torso.setRotation(Math.max(0, rot) * 0.12); // leans into it
+  /** A dotted line on the floor to where a dive would land; orange when an animal is in the way. */
+  private drawAim() {
+    const g = this.s.guard;
+    this.aim.clear();
+    if (g.dive > 0 || g.land > 0 || g.stun > 0) return;
+    const to = { x: g.x + g.face.x * DIVE_REACH, y: g.y + g.face.y * DIVE_REACH };
+    const target = this.s.enemies.some((e) => {
+      if (e.caught) return false;
+      const t = Math.max(0, Math.min(1, ((e.x - g.x) * g.face.x + (e.y - g.y) * g.face.y) / DIVE_REACH));
+      return Math.hypot(e.x - (g.x + g.face.x * DIVE_REACH * t), e.y - (g.y + g.face.y * DIVE_REACH * t)) < TACKLE_DISTANCE;
+    });
+    const color = target ? 0xe8a33d : 0xf4ecd8, alpha = target ? 0.95 : 0.4, feet = CELL * 0.35;
+    this.aim.setDepth(px(g.y) + feet - 2).fillStyle(color, alpha);
+    for (let i = 1; i <= 6; i++) {
+      const t = i / 6;
+      this.aim.fillCircle(px(g.x + (to.x - g.x) * t), px(g.y + (to.y - g.y) * t) + feet, i === 6 ? 7 : 4);
+    }
   }
 
   private obstacleDebug?: Phaser.GameObjects.Graphics;
@@ -414,14 +425,6 @@ export class GameScene extends Phaser.Scene {
     }
     for (let c = 0; c <= 15; c++) gfx.lineStyle(1, 0xffffff, 0.2).lineBetween(px(c), 0, px(c), px(12));
     for (let r = 0; r <= 12; r++) gfx.lineBetween(0, px(r), px(15), px(r));
-  }
-
-  private whoosh() {
-    const g = this.s.guard, spot = netSpot(g);
-    const arc = this.add.ellipse(px(spot.x), px(spot.y) + CELL * 0.3, px(NET_RADIUS * 2), px(NET_RADIUS * 1.2), 0xf4ecd8, 0.25)
-      .setDepth(px(g.y) + 1).setScale(0.4);
-    this.tweens.add({ targets: arc, scale: 1, alpha: 0, duration: 250, delay: 90, onComplete: () => arc.destroy() });
-    this.sound.play('grito', { volume: 0.1, rate: 2.5 });
   }
 
   private dust(x: number, y: number) {

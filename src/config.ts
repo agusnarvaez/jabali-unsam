@@ -18,10 +18,13 @@ export const GUARD_ACCEL = 28; // how fast he reaches top speed (higher = snappi
 export const GUARD_FRICTION = 22; // how fast he stops when you let go
 export const BODY_RADIUS = 0.35; // everything is a circle for collisions
 export const CATCH_DISTANCE = 0.7; // guard centre to a power-up, or to a charging jabalí that hits him
-// The net catches what is in a circle just in front of the guard; it takes a moment to swing it again.
-export const NET_REACH = 0.75; // centre of the net circle, from the guard, toward where he faces
-export const NET_RADIUS = 0.75;
-export const NET_TIME = 0.35;
+// The tackle (like the real one in 2018): he dives the way he was walking and catches whatever he touches
+// in the air. Miss, and he is face down on the grass for a moment.
+export const DIVE_SPEED = 10;
+export const DIVE_TIME = 0.3; // ≈ 2.5 cells of flight
+export const DIVE_REACH = 2.6; // for the aim line on screen
+export const LAND_TIME = 0.75;
+export const TACKLE_DISTANCE = 0.8; // guard centre to animal centre during the dive
 export const CROUCH_TIME = 0.35; // dropping a trap: he crouches and stops for a moment
 export const TRAP_DISTANCE = 0.55;
 export const SPAWN_MIN_DISTANCE = 3; // new enemies never appear right next to the guard

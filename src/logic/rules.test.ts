@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CATCH_POINTS, CHARGE_WINDUP, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, MAX_TRAPS, POWERUP_EVERY,
+  CATCH_POINTS, CHARGE_WINDUP, DIVE_TIME, LAND_TIME, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, MAX_TRAPS, POWERUP_EVERY,
   POWERUP_TTL, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS,
 } from '../config';
 import { BOUNDS, dist, gap, inBounds, type Obstacle } from './board';
 import { seeded } from './rng';
-import { dropTrap, makeEnemy, newGame, step, swingNet, trapsLeft, type GameEvent, type GameState } from './rules';
+import { dropTrap, makeEnemy, newGame, step, tackle, trapsLeft, type GameEvent, type GameState } from './rules';
 
 const rng = () => seeded(42);
 /** A level-1 game on an empty board (no zone obstacles), guard in the middle, so each test sets up its own scene. */
@@ -26,8 +26,12 @@ function run(s: GameState, seconds: number, input = NONE, r = rng()): GameEvent[
 const types = (ev: GameEvent[]) => ev.map((e) => e.type);
 /** Leaves one jabalí parked in the far corner so catching others does not end the level. */
 const keepLevelAlive = (s: GameState, id = 99) => s.enemies.push({ ...makeEnemy(id, 'jabali', { x: BOUNDS.maxX, y: BOUNDS.maxY }), caught: false });
-/** An enemy right where the net lands (guard faces right at the start). */
-const inNet = (s: GameState, id: number) => makeEnemy(id, 'jabali', { x: s.guard.x + 0.75, y: s.guard.y });
+/** An enemy just ahead of the guard (he faces right at the start), within one dive. */
+const ahead = (s: GameState, id: number, d = 1.2) => makeEnemy(id, 'jabali', { x: s.guard.x + d, y: s.guard.y });
+/** Dives and lets the flight play out; returns every event. */
+function dive(s: GameState, r = rng(), seconds = DIVE_TIME + 0.05): GameEvent[] {
+  return [...tackle(s), ...run(s, seconds, NONE, r)];
+}
 const freeze = (s: GameState) => s.enemies.forEach((e) => (e.timer = Infinity)); // walkers keep heading, never turn
 
 describe('newGame', () => {
@@ -87,33 +91,47 @@ describe('guard physics', () => {
   });
 });
 
-describe('catching with the net', () => {
-  it('catches what is in front: +points, +2 s capped; touching alone does not', () => {
+describe('tackling', () => {
+  it('diving into an animal catches it: +points, +2 s capped; just touching does not', () => {
     const r = rng();
     const s = game(r);
     s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x, y: s.guard.y })]; // right on top of him
     keepLevelAlive(s);
     s.enemies.forEach((e) => (e.mode = 'tired'));
     expect(types(step(s, NONE, STEP, r))).not.toContain('catch');
-    s.enemies[0] = inNet(s, 0);
+    s.enemies[0] = ahead(s, 0);
     s.clock = 100;
-    expect(swingNet(s, r)).toEqual([{ type: 'netSwing' }, expect.objectContaining({ type: 'catch', by: 'net', points: CATCH_POINTS })]);
+    const ev = dive(s, r);
+    expect(ev[0]).toEqual({ type: 'dive' });
+    expect(ev).toContainEqual(expect.objectContaining({ type: 'catch', by: 'tackle', points: CATCH_POINTS }));
     expect(s.score).toBe(CATCH_POINTS);
-    expect(s.clock).toBe(102);
+    expect(s.clock).toBeGreaterThan(101);
   });
 
-  it('misses what is behind, and needs a moment before swinging again', () => {
+  it('flies the way he was walking, ~2.5 cells', () => {
     const r = rng();
     const s = game(r);
-    s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x - 0.75, y: s.guard.y })];
+    s.enemies = [];
+    run(s, 0.3, { x: 0, y: -1 }, r); // walking up
+    const y = s.guard.y;
+    dive(s, r, DIVE_TIME + LAND_TIME);
+    expect(y - s.guard.y).toBeGreaterThan(2.3);
+    expect(y - s.guard.y).toBeLessThan(3.5); // lands, short slide
+    expect(Math.abs(s.guard.x - 7.5)).toBeLessThan(0.01);
+  });
+
+  it('a miss leaves him face down for a moment: no walking, no diving', () => {
+    const r = rng();
+    const s = game(r);
+    s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x - 1.2, y: s.guard.y })]; // behind him
     keepLevelAlive(s);
-    s.guard.face = { x: 0, y: -1 }; // walking up doesn't turn the drawing: the net still goes to his right
-    expect(types(swingNet(s, r))).toEqual(['netSwing']);
-    s.enemies[0] = inNet(s, 0);
-    expect(swingNet(s, r)).toEqual([]); // still swinging
-    run(s, 0.4, NONE, r);
-    Object.assign(s.enemies[0], { x: s.guard.x + 0.75, y: s.guard.y });
-    expect(types(swingNet(s, r))).toContain('catch');
+    expect(types(dive(s, r))).toEqual(['dive', 'landed']);
+    expect(tackle(s)).toEqual([]);
+    const x = s.guard.x;
+    run(s, LAND_TIME * 0.5, { x: -1, y: 0 }, r);
+    expect(s.guard.x).toBeGreaterThanOrEqual(x); // still on the ground (sliding, not walking back)
+    run(s, LAND_TIME, NONE, r);
+    expect(tackle(s)).toEqual([{ type: 'dive' }]);
   });
 
   it('catching the last one levels up: N jabalíes + N/3 ratas, traps back in stock', () => {
@@ -123,29 +141,28 @@ describe('catching with the net', () => {
     s.enemies = [];
     dropTrap(s, r);
     s.guard.crouch = 0;
-    s.enemies = [inNet(s, 0)];
-    const ev = swingNet(s, r);
-    expect(ev.at(-1)).toEqual({ type: 'levelUp', level: 6 });
+    s.enemies = [ahead(s, 0, 0.5)];
+    const ev = dive(s, r, STEP);
+    expect(ev).toContainEqual({ type: 'levelUp', level: 6 });
     expect(s.enemies.filter((e) => e.kind === 'jabali')).toHaveLength(6);
     expect(s.enemies.filter((e) => e.kind === 'rata')).toHaveLength(2);
     expect(trapsLeft(s)).toBe(TRAPS);
-    expect(s.clock).toBe(CLOCK_START);
   });
 
   it('chained catches multiply points up to the max combo, then reset after the window', () => {
     const r = rng();
     const s = game(r);
     const pts: number[] = [];
-    const swing = (id: number) => {
-      s.enemies = [inNet(s, id)];
+    const catchOne = (id: number) => {
+      Object.assign(s.guard, { x: 7.5, y: 6.5, dive: 0, land: 0 });
+      s.enemies = [ahead(s, id, 0.5)];
       keepLevelAlive(s);
-      s.guard.swing = 0;
-      return swingNet(s, r).flatMap((e) => (e.type === 'catch' ? [e] : []));
+      return dive(s, r, STEP).flatMap((e) => (e.type === 'catch' ? [e] : []));
     };
-    for (let i = 0; i < 5; i++) pts.push(...swing(i).map((e) => e.points));
+    for (let i = 0; i < 5; i++) pts.push(...catchOne(i).map((e) => e.points));
     expect(pts).toEqual([1, 2, 3, 4, 4].map((c) => c * CATCH_POINTS));
     s.lastCatchAt = s.time - 10;
-    expect(swing(9)).toEqual([expect.objectContaining({ points: CATCH_POINTS, combo: 1 })]);
+    expect(catchOne(9)).toEqual([expect.objectContaining({ points: CATCH_POINTS, combo: 1 })]);
     expect(COMBO_MAX).toBe(4);
   });
 });
@@ -286,8 +303,8 @@ describe('power-ups', () => {
       step(s, NONE, STEP, r);
     }
     expect(s.traps).toHaveLength(MAX_TRAPS);
-    Object.assign(s.enemies[0], { x: s.guard.x + 0.75, y: s.guard.y });
-    swingNet(s, r); // catches the only jabalí -> level 2
+    Object.assign(s.enemies[0], { x: s.guard.x + 0.5, y: s.guard.y });
+    dive(s, r, STEP); // catches the only jabalí -> level 2
     expect(s.traps).toHaveLength(TRAPS);
   });
 });
@@ -298,8 +315,8 @@ describe('score plausibility (mirrors firestore.rules)', () => {
     const s = game(r);
     while (s.level < 60) {
       const e = s.enemies.find((x) => !x.caught)!;
-      Object.assign(s.guard, { x: e.x - 0.75, y: e.y, side: 1, stun: 0, swing: 0, crouch: 0 });
-      swingNet(s, r);
+      Object.assign(s.guard, { x: e.x - 0.5, y: e.y, face: { x: 1, y: 0 }, stun: 0, dive: 0, land: 0, crouch: 0 });
+      dive(s, r, STEP);
       expect(s.score).toBeLessThan(SCORE_CAP_FACTOR * s.level * (s.level + 1));
       expect(s.score % 20).toBe(0);
     }
@@ -371,9 +388,9 @@ describe('drawn zones', () => {
   it('nobody starts inside an obstacle (levels 1 and 2)', () => {
     for (let seed = 0; seed < 50; seed++) {
       const s = newGame(seeded(seed));
-      if (seed % 2) { // jump to level 2 by netting the only jabalí
-        Object.assign(s.guard, { x: s.enemies[0].x - 0.75, y: s.enemies[0].y, side: 1 });
-        swingNet(s, seeded(seed));
+      if (seed % 2) { // jump to level 2 by tackling the only jabalí
+        Object.assign(s.guard, { x: s.enemies[0].x - 0.5, y: s.enemies[0].y, face: { x: 1, y: 0 } });
+        dive(s, seeded(seed), STEP);
         expect(s.level).toBe(2);
       }
       expect(s.obstacles.length).toBeGreaterThan(0);

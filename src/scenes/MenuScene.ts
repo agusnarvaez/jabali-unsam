@@ -13,12 +13,13 @@ const HOW_TO = [
   'encerralo sin lastimarlo.',
   '',
   'FLECHAS / WASD / D-PAD: moverte',
-  'ESPACIO / RED: atrapar con la red',
+  'ESPACIO / TACLEAR: tirarte de palomita',
   'E / TRAMPA: dejar una jaula adelante',
   'P / II: pausa    M: sonido',
   '',
   'Huyen si te acercás. Acorralados, embisten:',
-  'esquivalos y atrapalos cuando se cansan.',
+  'esquivalos y tacleálos cuando se cansan.',
+  'Si errás el tacle, quedás en el piso.',
   'Atrapar seguido suma COMBO (hasta x4).',
   'MATE: +15 s   CREDENCIAL: +1 trampa',
   'Si el reloj llega a 0 perdés una vida.',
@@ -70,7 +71,7 @@ export class MenuScene extends Phaser.Scene {
     const stopControls = onControl((c) => {
       if (c === 'up') this.select(this.selected - 1);
       if (c === 'down') this.select(this.selected + 1);
-      if (c === 'trap' || c === 'net') this.activate(this.selected);
+      if (c === 'trap' || c === 'tackle') this.activate(this.selected);
     });
     this.events.once('shutdown', () => { stopPlayer(); stopControls(); });
 
