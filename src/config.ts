@@ -4,7 +4,6 @@ export const ROWS = 12;
 export const CELL = 75;
 export const HUD_ROWS = 1; // row 0 is the HUD bar; playable rows are 1..ROWS-1
 
-export const TICK_MS = 250;
 export const CLOCK_START = 140; // seconds per level
 export const CATCH_POINTS = 20;
 export const CATCH_BONUS_SECONDS = 2;
@@ -12,20 +11,37 @@ export const LIVES = 3;
 export const TRAPS = 3;
 export const MORDOR_LEVEL = 20;
 
-// Not in Wollok (there everything moved every tick, which looked like jitter).
-// Jabalíes step every N ticks, faster with level; ratas also jump every RAT_JUMP_EVERY ticks.
-export const enemyStepEvery = (level: number) => (level < 5 ? 2 : 1);
-export const RAT_JUMP_EVERY = 4;
-export const RAT_JUMP = 3;
+// Free movement. Positions are in cells (floats), speeds in cells/s, the simulation steps at STEP seconds.
+export const STEP = 1 / 60;
+export const GUARD_SPEED = 4.5;
+export const GUARD_ACCEL = 28; // how fast he reaches top speed (higher = snappier)
+export const GUARD_FRICTION = 22; // how fast he stops when you let go
+export const BODY_RADIUS = 0.35; // everything is a circle for collisions
+export const CATCH_DISTANCE = 0.7; // guard centre to enemy centre
+export const TRAP_DISTANCE = 0.55;
 export const SPAWN_MIN_DISTANCE = 3; // new enemies never appear right next to the guard
 
-// Phase 2 dynamics.
-export const FLEE_RADIUS = 3; // jabalíes this close to the guard try to run away...
-export const FLEE_CHANCE = 0.7; // ...this often (so traps matter, but they can still be cornered)
-export const COMBO_WINDOW_TICKS = 12; // 3 s between catches keeps the combo going
+export const jabaliSpeed = (level: number) => Math.min(3.4, 1.8 + level * 0.12);
+export const FLEE_RADIUS = 3; // jabalíes this close to the guard run away...
+export const FLEE_BOOST = 1.6; // ...this much faster than their walk
+export const TURN_RATE = 6; // how fast animals steer toward where they want to go (they skid when it is low)
+// Charge: a cornered jabalí (near a wall with the guard close) winds up, then charges at him.
+export const CHARGE_RADIUS = 2.2;
+export const CHARGE_WINDUP = 0.6;
+export const CHARGE_TIME = 0.6;
+export const CHARGE_SPEED = 8;
+export const TIRED_TIME = 1.4; // after charging it is slow: the moment to catch it
+export const STUN_TIME = 1; // guard hit by a charge
+export const KNOCKBACK = 9;
+export const RAT_SPEED = 2.8;
+export const RAT_DASH_SPEED = 7;
+export const RAT_DASH_TIME = 0.25;
+export const RAT_DASH_EVERY = [0.8, 2] as const; // seconds between dashes (min, max)
+
+export const COMBO_WINDOW = 3; // seconds between catches that keep the combo going
 export const COMBO_MAX = 4; // points per catch = CATCH_POINTS × combo
-export const POWERUP_EVERY_TICKS = 80; // a power-up appears every 20 s if none is on the board
-export const POWERUP_TTL_TICKS = 40; // and lasts 10 s
+export const POWERUP_EVERY = 20; // a power-up appears every 20 s if none is on the board
+export const POWERUP_TTL = 10; // and lasts 10 s
 export const MATE_SECONDS = 15; // mate: +15 s on the clock
 export const MAX_TRAPS = 5; // credencial: +1 trap for this level, up to 5
 // Firestore plausibility cap (mirrored in firestore.rules): score < SCORE_CAP_FACTOR × L × (L + 1).

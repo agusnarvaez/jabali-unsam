@@ -23,10 +23,15 @@ test('boots to the menu and plays', async ({ page, isMobile }) => {
   else await page.keyboard.press('ArrowUp');
   await expect.poll(overlay).toBe(null);
 
+  // Holding a direction moves the guard continuously.
   const before = await guard(page);
-  if (isMobile) await page.getByRole('button', { name: 'Derecha' }).tap();
-  else await page.keyboard.press('ArrowRight');
-  await expect.poll(async () => (await guard(page)).x).toBe(before.x + 1);
+  const right = page.getByRole('button', { name: 'Derecha' });
+  if (isMobile) await right.dispatchEvent('pointerdown', { pointerId: 1 });
+  else await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(400);
+  if (isMobile) await right.dispatchEvent('pointerup', { pointerId: 1 });
+  else await page.keyboard.up('ArrowRight');
+  await expect.poll(async () => (await guard(page)).x).toBeGreaterThan(before.x + 0.5);
 
   if (isMobile) await page.getByRole('button', { name: 'Poner trampa' }).tap();
   else await page.keyboard.press('Space');

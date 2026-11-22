@@ -23,13 +23,13 @@ Cada nivel es una zona del campus y el último es la salida a la calle Francia, 
 | Regla | Valor | Dónde |
 |---|---|---|
 | Tablero | 15 × 12 celdas; la fila de arriba es el HUD | `src/config.ts` |
-| Movimiento | Flechas o D-pad, una celda por vez; izquierda/derecha cambian hacia dónde mirás | `moveGuard` |
-| Trampas | 3. Espacio o TRAMPA la deja en la celda de adelante. Si atrapa, vuelve a tu stock | `dropTrap` |
+| Movimiento | Libre en 8 direcciones (flechas, WASD o D-pad) con aceleración e inercia | `step`, `src/config.ts` |
+| Trampas | 3. Espacio o TRAMPA la deja adelante tuyo, hacia donde mirás. Si atrapa, vuelve a tu stock | `dropTrap` |
 | Enemigos | Nivel N: N jabalíes + N/3 ratas. Nunca aparecen a menos de 3 celdas tuyas | `startLevel` |
-| Movimiento enemigo | Jabalí: 1 celda al azar cada 0,5 s (cada 0,25 s desde el nivel 5). Rata: además salta hasta 3 celdas cada 1 s | `tick` |
-| Atrapar | Pisarlo o que caiga en una trampa: +20 puntos y +2 s (tope 140 s) | `resolveCatches` |
-| Reloj | 140 s por nivel. Si llega a 0 perdés una vida y vuelve a 140 | `tick` |
-| Vidas | 3. Sin vidas, game over | `tick` |
+| Movimiento enemigo | Jabalí: deambula y huye si te acercás; acorralado contra una pared se pone rojo, embiste y te tira 1 s; después queda cansado (momento de atraparlo). Rata: corre y hace piques cortos | `stepJabali`, `stepRata` |
+| Atrapar | Tocarlo (salvo mientras embiste) o que pise una trampa: +20 puntos y +2 s (tope 140 s) | `resolveCatches` |
+| Reloj | 140 s por nivel. Si llega a 0 perdés una vida y vuelve a 140 | `step` |
+| Vidas | 3. Sin vidas, game over | `step` |
 | Nivel 20+ | El campus se convierte en Mordor | `GameScene` |
 
 Cambios contra el TP en Wollok: los enemigos ya no se mueven todos cada 0,25 s (se veía como un temblor), no aparecen
@@ -63,7 +63,8 @@ Prioridad de arriba hacia abajo.
    Después: fondos propios por zona (hoy es el Tornavías con tinte), música y sonidos propios o CC0.
 2. **Modo historia**: viñetas tipo cómic y jefe final en calle Francia.
 3. **Dinámicas**:
-   - El jabalí embiste si lo encerrás (hay que esquivarlo).
+   - Personajes dibujados por partes (cabeza, cuerpo, patas) animados por código; reemplaza el bamboleo actual.
+   - Joystick virtual en celular en vez del D-pad.
    - Choripán: carnada que atrae a los enemigos.
    - Jefe: "El Jabalí de Miguelete", con patrones de carga y varias vidas.
 4. **Social**: ranking semanal, desafío diario con la misma semilla para todos (el RNG con semilla ya está), etiqueta de

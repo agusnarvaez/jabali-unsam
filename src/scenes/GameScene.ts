@@ -1,31 +1,41 @@
 import * as Phaser from 'phaser';
-import { CELL, LIVES, MAX_TRAPS, TICK_MS } from '../config';
-import type { Cell } from '../logic/board';
-import { dropTrap, moveGuard, newGame, tick, trapsLeft, type GameEvent, type GameState } from '../logic/rules';
+import { CELL, COMBO_WINDOW, GUARD_SPEED, LIVES, MAX_TRAPS, STEP } from '../config';
+import type { Vec } from '../logic/board';
+import { dropTrap, newGame, step, trapsLeft, type Body, type GameEvent, type GameState } from '../logic/rules';
 import type { Rng } from '../logic/rng';
 import { zoneFor } from '../story';
-import { onControl, type Control } from '../ui/controls';
+import { held, onControl, type Control } from '../ui/controls';
 import { COLORS, fit, isMuted, textButton, textStyle, toggleMute } from './ui';
 
-const center = ({ x, y }: Cell) => ({ x: x * CELL + CELL / 2, y: y * CELL + CELL / 2 });
-const MOVE: Record<Exclude<Control, 'trap'>, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const SIZE = { jabali: CELL * 0.95, rata: CELL * 0.85 } as const; // box each sprite is fitted into
+const px = (v: number) => v * CELL;
+const SIZE = { guardia: [CELL * 0.95, CELL * 1.05], jabali: [CELL * 0.95, CELL * 0.95], rata: [CELL * 0.85, CELL * 0.85] } as const;
 const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
-const tex = (base: string, facing: 'left' | 'right') => `${base}${facing === 'right' ? 'Der' : 'Izq'}`;
+
+/** A drawn character: sprite + floor shadow + animation state. */
+interface Actor {
+  base: 'guardia' | 'jabali' | 'rata';
+  sprite: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Ellipse;
+  sx: number; sy: number; // fitted scale
+  phase: number; // walk cycle
+  pop: number; // 0..1 spawn grow, tweened
+  right: boolean;
+}
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
   private rng: Rng = Math.random;
   private bg!: Phaser.GameObjects.Image;
-  private guard!: Phaser.GameObjects.Image;
-  private enemySprites = new Map<number, Phaser.GameObjects.Image>();
-  private moveTweens = new Map<Phaser.GameObjects.GameObject, Phaser.Tweens.Tween>();
+  private guard!: Actor;
+  private actors = new Map<number, Actor>();
   private trapSprites: Phaser.GameObjects.Image[] = [];
   private powerUpSprite?: Phaser.GameObjects.Text;
   private hearts: Phaser.GameObjects.Image[] = [];
   private stock: Phaser.GameObjects.Image[] = [];
   private hud!: Record<'clock' | 'score' | 'level' | 'combo', Phaser.GameObjects.Text>;
-  private overlay?: Phaser.GameObjects.Container; // zone intro or pause menu; game time is paused while it is up
+  private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
+  private overlay?: Phaser.GameObjects.Container; // zone intro or pause menu; the game is frozen while it is up
+  private acc = 0; // unsimulated time (fixed-step accumulator)
 
   constructor() { super('game'); }
 
@@ -33,39 +43,39 @@ export class GameScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.s = newGame(this.rng);
     this.time.paused = false;
-    this.enemySprites.clear();
-    this.moveTweens.clear();
+    this.actors.clear();
     this.overlay = undefined;
     this.powerUpSprite = undefined;
+    this.acc = 0;
 
     this.bg = this.add.image(0, 0, 'tornaviasConBarra').setOrigin(0).setDisplaySize(width, height);
-    this.add.rectangle(0, 0, width, CELL, 0x000000, 0.8).setOrigin(0).setDepth(20);
+    this.add.rectangle(0, 0, width, CELL, 0x000000, 0.8).setOrigin(0).setDepth(1000);
 
     this.trapSprites = Array.from({ length: MAX_TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
-    this.guard = this.add.image(0, 0, 'guardiaDer').setDepth(3).setOrigin(0.5, 0.9);
-    this.placeGuard(false);
+    this.guard = this.makeActor('guardia');
+    this.guard.pop = 1;
 
     // HUD (row 0)
     const y = CELL / 2;
-    this.hearts = Array.from({ length: LIVES }, (_, i) => fit(this.add.image(32 + i * 46, y, 'corazonLleno'), 40, 46).setDepth(21));
-    this.stock = Array.from({ length: MAX_TRAPS }, (_, i) => fit(this.add.image(180 + i * 40, y, 'trampa'), 36, 44).setDepth(21));
+    this.hearts = Array.from({ length: LIVES }, (_, i) => fit(this.add.image(32 + i * 46, y, 'corazonLleno'), 40, 46).setDepth(1001));
+    this.stock = Array.from({ length: MAX_TRAPS }, (_, i) => fit(this.add.image(180 + i * 40, y, 'trampa'), 36, 44).setDepth(1001));
     this.hud = {
-      clock: this.add.text(400, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(21),
-      score: this.add.text(560, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(21),
-      combo: this.add.text(800, y, '', textStyle(20, COLORS.danger)).setOrigin(0, 0.5).setDepth(21),
-      level: this.add.text(width - 80, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(21),
+      clock: this.add.text(400, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(1001),
+      score: this.add.text(560, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(1001),
+      combo: this.add.text(800, y, '', textStyle(20, COLORS.danger)).setOrigin(0, 0.5).setDepth(1001),
+      level: this.add.text(width - 80, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
     };
-    this.add.text(width - 20, y, 'II', textStyle(24)).setOrigin(1, 0.5).setDepth(21)
+    this.add.text(width - 20, y, 'II', textStyle(24)).setOrigin(1, 0.5).setDepth(1001)
       .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.togglePause());
 
     const music = this.sound.get('musica') ?? this.sound.add('musica', { loop: true, volume: 0.5 });
     if (!music.isPlaying) music.play();
 
-    this.time.addEvent({ delay: TICK_MS, loop: true, callback: () => this.handle(tick(this.s, this.rng)) });
-
     const kb = this.input.keyboard!;
-    const keyMap: Record<string, Control> = { UP: 'up', DOWN: 'down', LEFT: 'left', RIGHT: 'right', SPACE: 'trap' };
-    for (const [key, c] of Object.entries(keyMap)) kb.on(`keydown-${key}`, () => this.control(c));
+    const K = Phaser.Input.Keyboard.KeyCodes;
+    this.keys = kb.addKeys({ up: K.UP, down: K.DOWN, left: K.LEFT, right: K.RIGHT, w: K.W, a: K.A, s: K.S, d: K.D }) as typeof this.keys;
+    for (const key of ['UP', 'DOWN', 'LEFT', 'RIGHT', 'W', 'A', 'S', 'D']) kb.on(`keydown-${key}`, () => this.control('up'));
+    kb.on('keydown-SPACE', () => this.control('trap'));
     kb.on('keydown-ENTER', () => this.control('trap'));
     kb.on('keydown-P', () => this.togglePause());
     kb.on('keydown-ESC', () => this.togglePause());
@@ -76,14 +86,35 @@ export class GameScene extends Phaser.Scene {
     this.startZone();
   }
 
-  // ---------- input ----------
+  // ---------- loop ----------
+
+  update(_time: number, delta: number) {
+    if (!this.overlay && !this.s.over) {
+      this.acc = Math.min(this.acc + delta / 1000, 0.25); // after a hiccup, catch up at most 1/4 s
+      const input = this.readInput();
+      const events: GameEvent[] = [];
+      while (this.acc >= STEP) {
+        events.push(...step(this.s, input, STEP, this.rng));
+        this.acc -= STEP;
+      }
+      this.handle(events);
+    }
+    this.draw(delta / 1000);
+  }
+
+  private readInput(): Vec {
+    const k = this.keys;
+    const on = (c: Control, ...keys: Phaser.Input.Keyboard.Key[]) => held.has(c) || keys.some((key) => key.isDown);
+    return {
+      x: (on('right', k.right, k.d) ? 1 : 0) - (on('left', k.left, k.a) ? 1 : 0),
+      y: (on('down', k.down, k.s) ? 1 : 0) - (on('up', k.up, k.w) ? 1 : 0),
+    };
+  }
 
   private control(c: Control) {
     if (this.overlay?.name === 'intro') return this.closeOverlay(); // any input dismisses the zone intro
-    if (this.time.paused || this.s.over) return;
-    if (c === 'trap') return this.handle(dropTrap(this.s, this.rng));
-    this.handle(moveGuard(this.s, ...MOVE[c], this.rng));
-    this.placeGuard(true);
+    if (this.overlay || this.s.over) return;
+    if (c === 'trap') this.handle(dropTrap(this.s, this.rng));
   }
 
   private togglePause() {
@@ -102,7 +133,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private openOverlay(name: string, items: Phaser.GameObjects.GameObject[]) {
-    this.overlay = this.add.container(this.scale.width / 2, this.scale.height / 2, items).setName(name).setDepth(50);
+    this.overlay = this.add.container(this.scale.width / 2, this.scale.height / 2, items).setName(name).setDepth(2000);
     this.time.paused = true;
   }
 
@@ -110,6 +141,7 @@ export class GameScene extends Phaser.Scene {
     this.overlay?.destroy();
     this.overlay = undefined;
     this.time.paused = false;
+    this.acc = 0;
   }
 
   // ---------- story ----------
@@ -137,7 +169,12 @@ export class GameScene extends Phaser.Scene {
     for (const ev of events) {
       if (ev.type === 'catch') this.onCatch(ev.enemy.id, ev.points, ev.combo);
       if (ev.type === 'trapPlaced') this.sound.play('grito', { volume: 0.2, rate: 1.8 });
-      if (ev.type === 'powerUpTaken') this.floatText(this.guard.x, this.guard.y - 40, ev.kind === 'mate' ? '+15 s' : '+1 TRAMPA', COLORS.accent);
+      if (ev.type === 'windup') this.floatText(px(ev.enemy.x), px(ev.enemy.y) - 50, '!', COLORS.danger);
+      if (ev.type === 'guardHit') {
+        this.cameras.main.shake(200, 0.012);
+        this.sound.play('grito', { volume: 0.5, rate: 0.7 });
+      }
+      if (ev.type === 'powerUpTaken') this.floatText(this.guard.sprite.x, this.guard.sprite.y - 60, ev.kind === 'mate' ? '+15 s' : '+1 TRAMPA', COLORS.accent);
       if (ev.type === 'levelUp') this.onLevelUp();
       if (ev.type === 'lifeLost') {
         this.cameras.main.shake(300, 0.01);
@@ -145,26 +182,24 @@ export class GameScene extends Phaser.Scene {
       }
       if (ev.type === 'gameOver') this.onGameOver();
     }
-    if (!events.some((e) => e.type === 'levelUp')) this.syncWorld();
+    if (events.length && !events.some((e) => e.type === 'levelUp')) this.syncWorld();
     this.updateHud();
   }
 
   private onCatch(id: number, points: number, combo: number) {
-    const sprite = this.enemySprites.get(id);
-    if (!sprite) return;
-    this.enemySprites.delete(id);
-    this.tweens.killTweensOf(sprite); // stop move + waddle before the catch spin
-    this.moveTweens.delete(sprite);
+    const a = this.actors.get(id);
+    if (!a) return;
+    this.actors.delete(id);
+    a.shadow.destroy();
     this.sound.play('grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15 });
-    this.burst(sprite.x, sprite.y);
-    this.floatText(sprite.x, sprite.y - 20, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
-    this.tweens.add({ targets: sprite, scale: 0, angle: 180, duration: 250, onComplete: () => sprite.destroy() });
+    this.burst(a.sprite.x, a.sprite.y);
+    this.floatText(a.sprite.x, a.sprite.y - 30, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
+    this.tweens.add({ targets: a.sprite, scale: 0, angle: 360, duration: 300, ease: 'Back.easeIn', onComplete: () => a.sprite.destroy() });
   }
 
   private onLevelUp() {
-    this.enemySprites.forEach((sp) => sp.destroy()); // old sprites belong to the previous level's enemy ids
-    this.enemySprites.clear();
-    for (const obj of [...this.moveTweens.keys()]) if (obj !== this.guard) this.moveTweens.delete(obj);
+    this.actors.forEach((a) => { a.sprite.destroy(); a.shadow.destroy(); }); // old ids belong to the previous level
+    this.actors.clear();
     this.time.delayedCall(450, () => this.startZone()); // let the last catch animation play
   }
 
@@ -177,89 +212,118 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- rendering ----------
 
-  private moveTo(obj: Phaser.GameObjects.Image, to: { x: number; y: number }, duration: number) {
-    // Only the previous *move* tween is stopped, so spawn/catch tweens (scale, alpha) are never cut short.
-    this.moveTweens.get(obj)?.stop();
-    this.moveTweens.set(obj, this.tweens.add({ targets: obj, ...to, duration }));
+  private makeActor(base: Actor['base']): Actor {
+    const [w, h] = SIZE[base];
+    const shadow = this.add.ellipse(0, 0, w * 0.7, h * 0.22, 0x000000, 0.3);
+    const sprite = fit(this.add.image(0, 0, `${base}Der`).setOrigin(0.5, 0.92), w, h);
+    return { base, sprite, shadow, sx: sprite.scaleX, sy: sprite.scaleY, phase: Math.random() * 6, pop: 0, right: true };
   }
 
-  private placeGuard(animate: boolean) {
-    const { guard } = this.s;
-    this.guard.setTexture(tex('guardia', guard.facing));
-    fit(this.guard, CELL * 0.95, CELL * 1.05);
-    const to = { x: center(guard).x, y: center(guard).y + CELL * 0.4 }; // origin is at the feet
-    if (!animate) return this.guard.setPosition(to.x, to.y);
-    this.moveTo(this.guard, to, 90);
-    // Cartoon hop: quick squash and stretch on every step.
-    const sx = this.guard.scaleX, sy = this.guard.scaleY;
-    this.tweens.add({ targets: this.guard, scaleX: sx * 1.12, scaleY: sy * 0.88, duration: 60, yoyo: true });
-  }
-
-  /** Creates sprites for new enemies, moves existing ones, and shows traps and the power-up. */
+  /** Creates sprites for new enemies and shows traps and the power-up (positions are drawn every frame). */
   private syncWorld() {
     for (const e of this.s.enemies) {
-      if (e.caught) continue;
-      const to = center(e);
-      let sp = this.enemySprites.get(e.id);
-      if (!sp) {
-        sp = fit(this.add.image(to.x, to.y, tex(e.kind, e.facing)), SIZE[e.kind], SIZE[e.kind]).setDepth(2);
-        const full = sp.scale;
-        sp.setScale(0);
-        this.tweens.add({ targets: sp, scale: full, duration: 250, ease: 'Back.easeOut' });
-        // Cartoon waddle, out of sync between animals (rats are jumpier).
-        this.tweens.add({
-          targets: sp, angle: { from: -7, to: 7 }, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-          duration: e.kind === 'rata' ? 140 : 240, delay: Math.random() * 240,
-        });
-        this.enemySprites.set(e.id, sp);
-      }
-      if (sp.texture.key !== tex(e.kind, e.facing)) sp.setTexture(tex(e.kind, e.facing));
-      if (sp.x !== to.x || sp.y !== to.y) this.moveTo(sp, to, e.kind === 'rata' ? 120 : 200);
+      if (e.caught || this.actors.has(e.id)) continue;
+      const a = this.makeActor(e.kind);
+      this.tweens.add({ targets: a, pop: 1, duration: 300, ease: 'Back.easeOut', delay: e.id * 40 });
+      this.actors.set(e.id, a);
     }
     this.trapSprites.forEach((sp, i) => {
       const t = this.s.traps[i];
       sp.setVisible(!!t?.placed);
-      if (t?.placed) sp.setPosition(center(t).x, center(t).y);
+      if (t?.placed) sp.setPosition(px(t.x), px(t.y)).setDepth(px(t.y) - 20);
     });
     const p = this.s.powerUp;
     if (p && this.powerUpSprite?.name !== p.kind) {
       this.powerUpSprite?.destroy();
-      this.powerUpSprite = this.add.text(center(p).x, center(p).y, POWER_UP_ICON[p.kind], { fontSize: '48px' }).setOrigin(0.5).setDepth(1).setName(p.kind);
+      this.powerUpSprite = this.add.text(px(p.x), px(p.y), POWER_UP_ICON[p.kind], { fontSize: '48px' }).setOrigin(0.5).setDepth(px(p.y)).setName(p.kind);
       this.tweens.add({ targets: this.powerUpSprite, y: '-=8', yoyo: true, repeat: -1, duration: 400 });
     }
     if (!p && this.powerUpSprite) {
       this.powerUpSprite.destroy();
       this.powerUpSprite = undefined;
     }
-    if (p && p.ttl < 12) this.powerUpSprite?.setAlpha(p.ttl % 2 ? 0.3 : 1); // blink before expiring
+  }
+
+  private draw(dt: number) {
+    const g = this.s.guard;
+    this.animate(this.guard, g, dt, GUARD_SPEED, g.stun > 0 ? 'stun' : 'walk');
+    for (const e of this.s.enemies) {
+      const a = this.actors.get(e.id);
+      if (a && !e.caught) this.animate(a, e, dt, e.kind === 'rata' ? 3 : 2.5, e.mode);
+    }
+    const p = this.s.powerUp;
+    if (p && p.ttl < 3) this.powerUpSprite?.setAlpha(Math.floor(p.ttl * 4) % 2 ? 0.3 : 1); // blink before expiring
+  }
+
+  /**
+   * Cartoon motion from velocity: hop and waddle while moving, lean into turns, squash on the bounce.
+   * ponytail: procedural stand-in until the characters are drawn in parts (head/body/legs), then each part gets its own swing.
+   */
+  private animate(a: Actor, b: Body, dt: number, topSpeed: number, mode: string) {
+    const speed = Math.hypot(b.vx, b.vy);
+    const k = Math.min(1, speed / topSpeed);
+    a.phase += dt * (4 + speed * 3.2);
+    const hop = Math.abs(Math.sin(a.phase)) * k;
+    if (Math.abs(b.vx) > 0.15 && (b.vx > 0) !== a.right) {
+      a.right = b.vx > 0;
+      a.sprite.setTexture(`${a.base}${a.right ? 'Der' : 'Izq'}`);
+    }
+    let x = px(b.x), angle = Math.sin(a.phase) * 8 * k + b.vx * 1.5;
+    const y = px(b.y) + CELL * 0.35;
+    let stretchX = 1 + (1 - hop) * 0.08 * k, stretchY = 1 - (1 - hop) * 0.08 * k;
+    a.sprite.clearTint();
+    if (mode === 'windup') { // trembles and turns red before charging
+      x += Math.sin(this.time.now / 18) * 4;
+      a.sprite.setTint(0xff8080);
+      [stretchX, stretchY, angle] = [1.12, 0.88, 0];
+    } else if (mode === 'charge') {
+      [stretchX, stretchY] = [1.25, 0.85];
+      angle = b.vx * 0.8;
+      if (Math.random() < 0.5) this.dust(x, y);
+    } else if (mode === 'tired') {
+      angle = Math.sin(this.time.now / 120) * 10;
+      a.sprite.setTint(0xc0c0ff);
+    } else if (mode === 'stun') {
+      angle = Math.sin(this.time.now / 40) * 25;
+      a.sprite.setTint(0xffb0b0);
+    } else if (mode === 'dash' && Math.random() < 0.3) this.dust(x, y);
+    a.sprite.setPosition(x, y - hop * CELL * 0.18).setAngle(angle).setDepth(y)
+      .setScale(a.sx * stretchX * a.pop, a.sy * stretchY * a.pop);
+    a.shadow.setPosition(x, y).setDepth(y - 1).setScale((1 - hop * 0.25) * a.pop);
+  }
+
+  private dust(x: number, y: number) {
+    const d = this.add.circle(x + (Math.random() - 0.5) * 20, y, 6 + Math.random() * 6, 0xd8c8a8, 0.7).setDepth(y - 2);
+    this.tweens.add({ targets: d, scale: 2, alpha: 0, y: y - 10, duration: 350, onComplete: () => d.destroy() });
   }
 
   private updateHud() {
     this.hearts.forEach((h, i) => h.setTexture(i < this.s.lives ? 'corazonLleno' : 'corazonVacio'));
     const left = trapsLeft(this.s);
     this.stock.forEach((t, i) => t.setVisible(i < this.s.traps.length).setAlpha(i < left ? 1 : 0.25));
-    this.hud.clock.setText(`⏱${this.s.clock}`).setColor(this.s.clock <= 15 ? COLORS.danger : COLORS.fg);
+    const clock = Math.ceil(this.s.clock);
+    this.hud.clock.setText(`⏱${clock}`).setColor(clock <= 15 ? COLORS.danger : COLORS.fg);
     this.hud.score.setText(`${this.s.score} PTS`);
-    const comboLive = this.s.combo > 1 && this.s.tick - this.s.lastCatchTick <= 12;
+    const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
     this.hud.level.setText(`NIVEL ${this.s.level}`);
   }
 
   private floatText(x: number, y: number, msg: string, color: string) {
-    const t = this.add.text(x, y, msg, textStyle(20, color)).setOrigin(0.5).setDepth(30);
+    const t = this.add.text(x, y, msg, textStyle(20, color)).setOrigin(0.5).setDepth(1500);
     this.tweens.add({ targets: t, y: y - 60, alpha: 0, duration: 900, onComplete: () => t.destroy() });
   }
 
   private burst(x: number, y: number) {
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
-      const dot = this.add.rectangle(x, y, 8, 8, i % 2 ? 0xe8a33d : 0xf4ecd8).setDepth(30);
+      const dot = this.add.rectangle(x, y, 8, 8, i % 2 ? 0xe8a33d : 0xf4ecd8).setDepth(1500);
       this.tweens.add({ targets: dot, x: x + Math.cos(a) * 60, y: y + Math.sin(a) * 60, alpha: 0, duration: 400, onComplete: () => dot.destroy() });
     }
   }
 
   private banner(msg: string, color = COLORS.fg) {
-    const t = this.add.text(this.scale.width / 2, this.scale.height / 2, msg, textStyle(44, color)).setOrigin(0.5).setDepth(40);
+    const t = this.add.text(this.scale.width / 2, this.scale.height / 2, msg, textStyle(44, color)).setOrigin(0.5).setDepth(1600);
     this.tweens.add({ targets: t, scale: { from: 0.5, to: 1 }, alpha: { from: 1, to: 0 }, duration: 1400, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
   }
 }
