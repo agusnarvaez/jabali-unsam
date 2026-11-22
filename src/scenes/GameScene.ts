@@ -8,19 +8,38 @@ import { held, onControl, type Control } from '../ui/controls';
 import { COLORS, fit, isMuted, textButton, textStyle, toggleMute } from './ui';
 
 const px = (v: number) => v * CELL;
-const SIZE = { guardia: [CELL * 1.1, CELL * 1.15], rata: [CELL * 0.95, CELL * 0.8] } as const;
+const RATA_SIZE = [CELL * 0.95, CELL * 0.8] as const;
+const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
 
 /**
- * The jabalí is a cut-out puppet: [texture, x, y] of each piece in the sheet (art/jabali-partes.png, 1/4 scale),
- * back to front. Legs swing from the hip, the head nods from the neck. Feet rest at (FEET_X, FEET_Y).
+ * Cut-out puppets. Each piece: texture, its top-left in the original sheet (art/*-partes.png, loaded at 1/4 scale),
+ * the pivot it turns around (fraction of its size), and what it does: swing (legs/arms, with a phase and amount),
+ * head (nods) or body (bounces). Pieces are listed back to front; `feet` is the point that touches the floor.
  */
-const BOAR_PARTS = [
-  ['jabali-3', 310, 425], ['jabali-5', 590, 402], ['jabali-0', 0, 0], ['jabali-2', 180, 330], ['jabali-4', 470, 346], ['jabali-1', 620, 30],
-] as const;
-const BOAR_FEET = { x: 545, y: 714 };
-const BOAR_WIDTH = CELL * 1.25;
-const LEG_PHASE: Record<string, number> = { 'jabali-2': 0, 'jabali-5': 0, 'jabali-3': Math.PI, 'jabali-4': Math.PI }; // trot: diagonal pairs
-const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
+interface RigPart { key: string; x: number; y: number; ox: number; oy: number; role: 'body' | 'head' | 'swing'; phase?: number; amp?: number }
+interface Rig { parts: RigPart[]; feet: Vec; scale: number }
+const leg = (key: string, x: number, y: number, phase: number, amp = 1): RigPart => ({ key, x, y, ox: 0.5, oy: 0.08, role: 'swing', phase, amp });
+const RIGS: Record<'jabali' | 'guardia', Rig> = {
+  jabali: { // trot: diagonal leg pairs move together
+    feet: { x: 545, y: 714 }, scale: (CELL * 1.25) / (1087 / 4),
+    parts: [
+      leg('jabali-3', 310, 425, Math.PI), leg('jabali-5', 590, 402, 0),
+      { key: 'jabali-0', x: 0, y: 0, ox: 0.5, oy: 0.5, role: 'body' },
+      leg('jabali-2', 180, 330, 0), leg('jabali-4', 470, 346, Math.PI),
+      { key: 'jabali-1', x: 620, y: 30, ox: 0.2, oy: 0.75, role: 'head' },
+    ],
+  },
+  guardia: { // arms swing against the legs; the net arm barely moves
+    feet: { x: 545, y: 1164 }, scale: (CELL * 1.5) / (1094 / 4),
+    parts: [
+      { ...leg('guardia-1', 330, 470, 0, 0.8), oy: 0.1 },
+      leg('guardia-4', 370, 800, Math.PI), { key: 'guardia-2', x: 337, y: 445, ox: 0.5, oy: 0.5, role: 'body' },
+      leg('guardia-5', 520, 800, 0),
+      { key: 'guardia-0', x: 372, y: 70, ox: 0.45, oy: 0.9, role: 'head' },
+      { key: 'guardia-3', x: 600, y: 290, ox: 0.14, oy: 0.44, role: 'swing', phase: Math.PI, amp: 0.3 },
+    ],
+  },
+};
 
 /** A drawn character: a container (one image, or the boar's pieces) + floor shadow + animation state. */
 interface Actor {
@@ -227,28 +246,24 @@ export class GameScene extends Phaser.Scene {
   private makeActor(base: Actor['base']): Actor {
     const sprite = this.add.container(0, 0);
     const parts = new Map<string, Phaser.GameObjects.Image>();
-    let w: number;
-    if (base === 'jabali') {
-      for (const [key, x, y] of BOAR_PARTS) {
-        const img = this.add.image(0, 0, key);
-        // Legs hang from the hip (top centre), the head turns at the neck (lower left); the body from its centre.
-        const origin = key === 'jabali-1' ? [0.2, 0.75] : key === 'jabali-0' ? [0.5, 0.5] : [0.5, 0.08];
-        img.setOrigin(origin[0], origin[1]).setPosition(
-          (x + img.width * 4 * origin[0] - BOAR_FEET.x) / 4, (y + img.height * 4 * origin[1] - BOAR_FEET.y) / 4,
-        );
-        img.setData('y0', img.y);
-        parts.set(key, img);
-        sprite.add(img);
-      }
-      sprite.setSize(1087 / 4, BOAR_FEET.y / 4);
-      w = BOAR_WIDTH;
-    } else {
-      const img = fit(this.add.image(0, 0, base).setOrigin(0.5, 1), SIZE[base][0], SIZE[base][1]);
+    let scale = 1, w: number;
+    if (base === 'rata') {
+      const img = fit(this.add.image(0, 0, base).setOrigin(0.5, 1), RATA_SIZE[0], RATA_SIZE[1]);
       parts.set(base, img);
       sprite.add(img);
-      w = SIZE[base][0];
+      w = RATA_SIZE[0];
+    } else {
+      const rig = RIGS[base];
+      for (const part of rig.parts) {
+        const img = this.add.image(0, 0, part.key).setOrigin(part.ox, part.oy);
+        img.setPosition((part.x + img.width * 4 * part.ox - rig.feet.x) / 4, (part.y + img.height * 4 * part.oy - rig.feet.y) / 4);
+        img.setData('y0', img.y);
+        parts.set(part.key, img);
+        sprite.add(img);
+      }
+      scale = rig.scale;
+      w = base === 'jabali' ? CELL * 1.1 : CELL * 0.8;
     }
-    const scale = base === 'jabali' ? BOAR_WIDTH / (1087 / 4) : 1;
     const shadow = this.add.ellipse(0, 0, w * 0.7, CELL * 0.22, 0x000000, 0.3);
     return { base, sprite, parts, shadow, sx: scale, sy: scale, phase: Math.random() * 6, pop: 0, right: true };
   }
@@ -289,15 +304,15 @@ export class GameScene extends Phaser.Scene {
     if (p && p.ttl < 3) this.powerUpSprite?.setAlpha(Math.floor(p.ttl * 4) % 2 ? 0.3 : 1); // blink before expiring
   }
 
-  /** Cartoon motion from velocity: hop and lean while moving, squash on the bounce; the boar also trots and nods. */
+  /** Cartoon motion from velocity: lean and squash while moving; puppets swing legs and arms, the rat hops. */
   private animate(a: Actor, b: Body, dt: number, topSpeed: number, mode: string) {
     const speed = Math.hypot(b.vx, b.vy);
     const k = Math.min(1, speed / topSpeed);
     a.phase += dt * (4 + speed * 3.2);
-    const boar = a.base === 'jabali';
-    const hop = Math.abs(Math.sin(a.phase)) * k * (boar ? 0.4 : 1); // the boar's legs do the walking
+    const rig = a.base === 'rata' ? undefined : RIGS[a.base];
+    const hop = Math.abs(Math.sin(a.phase)) * k * (rig ? 0.3 : 1); // puppets walk with their legs, the rat hops
     if (Math.abs(b.vx) > 0.15) a.right = b.vx > 0;
-    let x = px(b.x), angle = (boar ? 0 : Math.sin(a.phase) * 8 * k) + b.vx * 1.5;
+    let x = px(b.x), angle = (rig ? 0 : Math.sin(a.phase) * 8 * k) + b.vx * 1.5;
     const y = px(b.y) + CELL * 0.35;
     let stretchX = 1 + (1 - hop) * 0.06 * k, stretchY = 1 - (1 - hop) * 0.06 * k;
     let tint: number | undefined, head = Math.sin(a.phase * 2) * 0.06 * k, legSwing = 0.45 * k, legSpeed = 1;
@@ -313,16 +328,18 @@ export class GameScene extends Phaser.Scene {
       angle = Math.sin(this.time.now / 120) * 6;
       tint = 0xc0c0ff;
       head = 0.35 + Math.sin(this.time.now / 200) * 0.05; // droops
-    } else if (mode === 'stun') {
-      angle = Math.sin(this.time.now / 40) * 25;
+    } else if (mode === 'stun') { // knocked over: wobbles and flails
+      angle = Math.sin(this.time.now / 40) * 20;
       tint = 0xffb0b0;
+      [head, legSwing, legSpeed] = [Math.sin(this.time.now / 70) * 0.3, 1.1, 0];
     } else if (mode === 'dash' && Math.random() < 0.3) this.dust(x, y);
-    if (boar) {
-      const t = mode === 'windup' ? this.time.now / 60 : a.phase * legSpeed;
-      for (const [key, img] of a.parts) {
-        if (key in LEG_PHASE) img.setRotation(Math.sin(t + LEG_PHASE[key]) * legSwing);
-        if (key === 'jabali-1') img.setRotation(head);
-        if (key === 'jabali-0') img.setY(img.getData('y0') - Math.abs(Math.cos(a.phase)) * 6 * k); // body bounces on the legs
+    if (rig) {
+      const t = mode === 'windup' || mode === 'stun' ? this.time.now / 60 : a.phase * legSpeed;
+      for (const part of rig.parts) {
+        const img = a.parts.get(part.key)!;
+        if (part.role === 'swing') img.setRotation(Math.sin(t + part.phase!) * legSwing * part.amp!);
+        if (part.role === 'head') img.setRotation(head);
+        if (part.role === 'body') img.setY(img.getData('y0') - Math.abs(Math.cos(a.phase)) * 6 * k); // bounces on the legs
       }
     }
     a.parts.forEach((img) => (tint ? img.setTint(tint) : img.clearTint()));

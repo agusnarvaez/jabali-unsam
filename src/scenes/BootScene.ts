@@ -3,8 +3,8 @@ import { isMuted, textStyle } from './ui';
 
 // Backgrounds and HUD come from the original TP (scripts/optimize-assets.mjs); characters from art/ (scripts/import-art.mjs).
 const IMAGES = [
-  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'corazonLleno', 'corazonVacio', 'guardia', 'rata',
-  ...[0, 1, 2, 3, 4, 5].map((i) => `jabali-${i}`),
+  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'corazonLleno', 'corazonVacio', 'rata',
+  ...[0, 1, 2, 3, 4, 5].flatMap((i) => [`jabali-${i}`, `guardia-${i}`]),
 ];
 
 export class BootScene extends Phaser.Scene {

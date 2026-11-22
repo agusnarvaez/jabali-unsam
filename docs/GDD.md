@@ -60,7 +60,8 @@ Prioridad de arriba hacia abajo.
 
 1. **Arte**: personajes propios en `art/` (generados con ChatGPT, importados con `scripts/import-art.mjs`). El jabalí
    es un títere por partes (cuerpo, cabeza, 4 patas) que trota, baja la cabeza al embestir y la deja caer cansado.
-   Pendiente: guardia por partes y menos infantil (hoy es una imagen entera estilo chibi), rata por partes, fondos
+   El guardia también es títere (cabeza, torso, 2 brazos, 2 piernas): camina braceando y se tambalea si lo embisten.
+   Pendiente: rata por partes, fondos
    propios por zona (hoy es el Tornavías con tinte), música y sonidos propios o CC0.
 2. **Modo historia**: viñetas tipo cómic y jefe final en calle Francia.
 3. **Dinámicas**:
