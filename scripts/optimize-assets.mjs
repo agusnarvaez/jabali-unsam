@@ -12,10 +12,8 @@ mkdirSync(out, { recursive: true });
 // Backgrounds: cover-crop to the 1125x900 board, lossy WebP.
 const backgrounds = { tornaviasConBarra: 'tornaviasConBarra.png', fondoMenu: 'fondoMenu.png', mordor: 'mordor.jpg' };
 // Pixel-art sprites: lossless WebP keeps hard edges.
-const sprites = [
-  'guardiaDer', 'guardiaIzq', 'jabaliDer', 'jabaliIzq', 'rataDer', 'rataIzq',
-  'trampa', 'corazonLleno', 'corazonVacio', 'titulo',
-];
+// The characters are not here: they come from art/ via import-art.mjs (the TP guard was a Nintendo sprite).
+const sprites = ['trampa', 'corazonLleno', 'corazonVacio', 'titulo'];
 // ponytail: audio copied as-is (no ffmpeg dependency); re-encode to Opus when music is replaced.
 const audio = ['elJabali.mp3', 'wilhelm.mp3', 'jabaliGrito.mp3'];
 

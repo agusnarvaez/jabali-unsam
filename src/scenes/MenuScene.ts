@@ -56,7 +56,7 @@ export class MenuScene extends Phaser.Scene {
         .on('pointerover', () => this.select(i))
         .on('pointerdown', () => this.activate(i));
     });
-    this.cursor = fit(this.add.image(0, 0, 'jabaliDer'), 80, 56);
+    this.cursor = fit(this.add.image(0, 0, 'jabali-1'), 70, 70);
     this.tweens.add({ targets: this.cursor, angle: { from: -6, to: 6 }, yoyo: true, repeat: -1, duration: 260, ease: 'Sine.easeInOut' });
     this.select(0);
 

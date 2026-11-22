@@ -58,9 +58,10 @@ Pendiente, de arriba hacia abajo:
 
 Prioridad de arriba hacia abajo.
 
-1. **Arte (bloquea la publicación)**: el guardia del TP es un sprite de Luigi (Nintendo) y no puede ir público. Hay que
-   reemplazarlo por un guardia propio estilo caricatura, y de paso un jabalí más tierno en el mismo estilo que el del TP.
-   Después: fondos propios por zona (hoy es el Tornavías con tinte), música y sonidos propios o CC0.
+1. **Arte**: personajes propios en `art/` (generados con ChatGPT, importados con `scripts/import-art.mjs`). El jabalí
+   es un títere por partes (cuerpo, cabeza, 4 patas) que trota, baja la cabeza al embestir y la deja caer cansado.
+   Pendiente: guardia por partes y menos infantil (hoy es una imagen entera estilo chibi), rata por partes, fondos
+   propios por zona (hoy es el Tornavías con tinte), música y sonidos propios o CC0.
 2. **Modo historia**: viñetas tipo cómic y jefe final en calle Francia.
 3. **Dinámicas**:
    - Personajes dibujados por partes (cabeza, cuerpo, patas) animados por código; reemplaza el bamboleo actual.

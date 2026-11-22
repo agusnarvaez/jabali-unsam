@@ -1,10 +1,10 @@
 import * as Phaser from 'phaser';
 import { isMuted, textStyle } from './ui';
 
-// Art from the original TP, converted to WebP by scripts/optimize-assets.mjs.
+// Backgrounds and HUD come from the original TP (scripts/optimize-assets.mjs); characters from art/ (scripts/import-art.mjs).
 const IMAGES = [
-  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'guardiaDer', 'guardiaIzq', 'jabaliDer', 'jabaliIzq',
-  'rataDer', 'rataIzq', 'trampa', 'corazonLleno', 'corazonVacio',
+  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'corazonLleno', 'corazonVacio', 'guardia', 'rata',
+  ...[0, 1, 2, 3, 4, 5].map((i) => `jabali-${i}`),
 ];
 
 export class BootScene extends Phaser.Scene {
