@@ -39,9 +39,10 @@ export class MenuScene extends Phaser.Scene {
   create() {
     const { width, height } = this.scale;
     this.add.image(0, 0, 'menu').setOrigin(0).setDisplaySize(width, height);
-    this.add.rectangle(width / 2, 520, 560, 420, 0x000000, 0.45).setStrokeStyle(3, 0xe8a33d, 0.6); // keeps the items readable
-    fit(this.add.image(width / 2, 150, 'titulo'), 820, 170);
-    this.add.text(width / 2, 260, 'OPERACIÓN MIGUELETE', textStyle(22, COLORS.accent)).setOrigin(0.5);
+    // Title and items sit over the sky and the building; the dive in the illustration stays visible below.
+    this.add.rectangle(width / 2, 362, 470, 300, 0x000000, 0.45).setStrokeStyle(3, 0xe8a33d, 0.6);
+    fit(this.add.image(width / 2, 100, 'titulo'), 700, 140);
+    this.add.text(width / 2, 188, 'OPERACIÓN MIGUELETE', textStyle(20, COLORS.accent)).setOrigin(0.5);
 
     this.items = [
       { label: () => 'JUGAR', action: () => this.scene.start('game') },
@@ -55,7 +56,7 @@ export class MenuScene extends Phaser.Scene {
       });
     }
     this.items.forEach((item, i) => {
-      item.text = this.add.text(width / 2, 400 + i * 90, item.label(), textStyle(30)).setOrigin(0.5)
+      item.text = this.add.text(width / 2, 260 + i * 68, item.label(), textStyle(26)).setOrigin(0.5)
         .setInteractive({ useHandCursor: true })
         .on('pointerover', () => this.select(i))
         .on('pointerdown', () => this.activate(i));
