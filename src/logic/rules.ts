@@ -56,7 +56,7 @@ export interface GameState {
 export function newGame(rng: Rng): GameState {
   const s: GameState = {
     level: 1, score: 0, lives: LIVES, clock: CLOCK_START, time: 0, combo: 0, lastCatchAt: -Infinity,
-    guard: { x: 7.5, y: 6.5, vx: 0, vy: 0, face: { x: 1, y: 0 }, stun: 0, swing: 0, crouch: 0 },
+    guard: { x: 7.5, y: 10.3, vx: 0, vy: 0, face: { x: 1, y: 0 }, stun: 0, swing: 0, crouch: 0 },
     enemies: [], traps: [], obstacles: [], powerUp: null, nextPowerUp: POWERUP_EVERY, over: false,
   };
   startLevel(s, rng);

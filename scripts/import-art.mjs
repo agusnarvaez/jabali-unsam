@@ -2,7 +2,7 @@
 // Usage: node scripts/import-art.mjs
 import sharp from 'sharp';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 
 const out = 'public/assets';
 const webp = (img) => img.webp({ quality: 90, alphaQuality: 100 });
@@ -23,3 +23,10 @@ for (const f of readdirSync(tmp)) {
   await webp(sharp(`${tmp}/${f}`).resize({ width: Math.round(width / 4) })).toFile(`${out}/${f.replace('.png', '.webp')}`);
 }
 rmSync(tmp, { recursive: true });
+
+// Zone backgrounds (3:2 from ChatGPT): centre-cropped to the 1125x900 board. Obstacles in story.ts are traced
+// on this crop, so keep the crop rule if you change it (x_cell = x_src * 0.01172 - 1.5, y_cell = y_src * 0.01172).
+for (let n = 1; n <= 6; n++) {
+  if (existsSync(`art/fondo-${n}.png`))
+    await sharp(`art/fondo-${n}.png`).resize(1125, 900, { fit: 'cover' }).webp({ quality: 80 }).toFile(`${out}/fondo-${n}.webp`);
+}

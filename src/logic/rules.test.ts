@@ -8,6 +8,13 @@ import { seeded } from './rng';
 import { dropTrap, makeEnemy, newGame, step, swingNet, trapsLeft, type GameEvent, type GameState } from './rules';
 
 const rng = () => seeded(42);
+/** A level-1 game on an empty board (no zone obstacles), guard in the middle, so each test sets up its own scene. */
+function game(r: ReturnType<typeof seeded>): GameState {
+  const s = newGame(r);
+  s.obstacles = [];
+  Object.assign(s.guard, { x: 7.5, y: 6.5 });
+  return s;
+}
 const NONE = { x: 0, y: 0 };
 
 /** Runs the simulation for `seconds` while holding `input`; returns every event. */
@@ -25,7 +32,7 @@ const freeze = (s: GameState) => s.enemies.forEach((e) => (e.timer = Infinity));
 
 describe('newGame', () => {
   it('starts level 1 with 1 jabalí, full lives, clock and traps', () => {
-    const s = newGame(rng());
+    const s = game(rng());
     expect(s.level).toBe(1);
     expect(s.enemies.map((e) => e.kind)).toEqual(['jabali']);
     expect(s.lives).toBe(LIVES);
@@ -43,7 +50,7 @@ describe('newGame', () => {
 
 describe('guard physics', () => {
   it('accelerates up to top speed, then glides to a stop', () => {
-    const s = newGame(rng());
+    const s = game(rng());
     s.enemies = [];
     run(s, 0.05, { x: 1, y: 0 });
     expect(s.guard.vx).toBeGreaterThan(0);
@@ -58,7 +65,7 @@ describe('guard physics', () => {
   });
 
   it('moves diagonally at the same top speed', () => {
-    const s = newGame(rng());
+    const s = game(rng());
     s.enemies = [];
     run(s, 0.5, { x: 1, y: 1 });
     expect(Math.hypot(s.guard.vx, s.guard.vy)).toBeCloseTo(GUARD_SPEED);
@@ -66,7 +73,7 @@ describe('guard physics', () => {
   });
 
   it('stays inside the board and out of the HUD', () => {
-    const s = newGame(rng());
+    const s = game(rng());
     s.enemies = [];
     for (const input of [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }]) {
       run(s, 5, input);
@@ -79,7 +86,7 @@ describe('guard physics', () => {
 describe('catching with the net', () => {
   it('catches what is in front: +points, +2 s capped; touching alone does not', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x, y: s.guard.y })]; // right on top of him
     keepLevelAlive(s);
     s.enemies.forEach((e) => (e.mode = 'tired'));
@@ -93,7 +100,7 @@ describe('catching with the net', () => {
 
   it('misses what is behind, and needs a moment before swinging again', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x - 0.75, y: s.guard.y })];
     keepLevelAlive(s);
     expect(types(swingNet(s, r))).toEqual(['netSwing']);
@@ -106,7 +113,7 @@ describe('catching with the net', () => {
 
   it('catching the last one levels up: N jabalíes + N/3 ratas, traps back in stock', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.level = 5;
     s.enemies = [];
     dropTrap(s, r);
@@ -122,7 +129,7 @@ describe('catching with the net', () => {
 
   it('chained catches multiply points up to the max combo, then reset after the window', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     const pts: number[] = [];
     const swing = (id: number) => {
       s.enemies = [inNet(s, id)];
@@ -141,7 +148,7 @@ describe('catching with the net', () => {
 describe('traps', () => {
   it('crouches to drop one in front, not on top of another, max 3', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.enemies = [];
     expect(dropTrap(s, r)[0]).toMatchObject({ type: 'trapPlaced', trap: { x: s.guard.x + 0.9, y: s.guard.y } });
     const x = s.guard.x;
@@ -160,7 +167,7 @@ describe('traps', () => {
 
   it('catches an enemy that walks in and returns to stock', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.guard = { ...s.guard, x: 2, y: 6.5 };
     s.enemies = [{ ...makeEnemy(0, 'jabali', { x: 8, y: 6.5 }), heading: { x: -1, y: 0 } }];
     keepLevelAlive(s);
@@ -179,7 +186,7 @@ describe('traps', () => {
 describe('animals', () => {
   it('always stay on the board', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.guard.x = -100; // out of the way so nobody gets caught
     s.enemies = Array.from({ length: 12 }, (_, id) => makeEnemy(id, id % 3 ? 'jabali' : 'rata', { x: 1 + id, y: 2 + (id % 9) }));
     for (let i = 0; i < 3000; i++) {
@@ -190,7 +197,7 @@ describe('animals', () => {
 
   it('jabalíes run away from a guard that comes close', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.enemies = [makeEnemy(0, 'jabali', { x: 7.5 + 2, y: 6.5 })];
     run(s, 0.3, NONE, r);
     expect(s.enemies[0].mode).toBe('flee');
@@ -203,7 +210,7 @@ describe('animals', () => {
     expect(paces.every((p) => p >= 0.85 && p <= 1.15)).toBe(true);
 
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.guard.x = -100; // far away: just wandering
     s.enemies = Array.from({ length: 8 }, (_, id) => makeEnemy(id, 'jabali', { x: 1 + id * 1.5, y: 6 }));
     const grazed = new Set<number>();
@@ -219,7 +226,7 @@ describe('animals', () => {
 
   it('a cornered jabalí winds up, charges, knocks the guard down, then is tired', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.guard = { ...s.guard, x: BOUNDS.maxX - 1.5, y: 6.5 };
     s.enemies = [makeEnemy(0, 'jabali', { x: BOUNDS.maxX, y: 6.5 })];
     keepLevelAlive(s);
@@ -236,7 +243,7 @@ describe('animals', () => {
 describe('clock and lives', () => {
   it('loses a life when the clock runs out, then game over', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.enemies = [];
     const lives = (ev: GameEvent[]) => types(ev).filter((t) => t === 'lifeLost' || t === 'gameOver');
     expect(lives(run(s, CLOCK_START, NONE, r))).toEqual(['lifeLost']);
@@ -251,7 +258,7 @@ describe('clock and lives', () => {
 describe('power-ups', () => {
   it('appear periodically, expire, and mate adds time', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.enemies = [];
     s.guard.x = -100;
     expect(types(run(s, POWERUP_EVERY + 0.1, NONE, r))).toContain('powerUpSpawned');
@@ -266,7 +273,7 @@ describe('power-ups', () => {
 
   it('credencial gives an extra trap up to the max, reset next level', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.enemies = [];
     keepLevelAlive(s, 0);
     for (let i = 0; i < MAX_TRAPS + 2; i++) {
@@ -283,7 +290,7 @@ describe('power-ups', () => {
 describe('score plausibility (mirrors firestore.rules)', () => {
   it('a perfect player (always max combo) stays under SCORE_CAP_FACTOR * level * (level + 1)', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     while (s.level < 60) {
       const e = s.enemies.find((x) => !x.caught)!;
       Object.assign(s.guard, { x: e.x - 0.75, y: e.y, face: { x: 1, y: 0 }, stun: 0, swing: 0, crouch: 0 });
@@ -300,7 +307,7 @@ describe('obstacles', () => {
 
   it('nobody walks through them: the guard slides along, animals bounce off', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.obstacles = [tree, kiosk];
     s.enemies = Array.from({ length: 10 }, (_, id) => makeEnemy(id, id % 3 ? 'jabali' : 'rata', { x: 1 + id * 1.3, y: 9 }));
     keepLevelAlive(s, 50);
@@ -313,7 +320,7 @@ describe('obstacles', () => {
 
   it('the guard walking into a tree stops at its edge', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.obstacles = [tree];
     s.enemies = [];
     Object.assign(s.guard, { x: 7, y: 6.5 });
@@ -323,7 +330,7 @@ describe('obstacles', () => {
 
   it('a jabalí backed against one charges, like against a wall', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.obstacles = [tree];
     s.enemies = [makeEnemy(0, 'jabali', { x: tree.x - 1.2, y: tree.y })];
     keepLevelAlive(s);
@@ -332,11 +339,35 @@ describe('obstacles', () => {
     expect(types(run(s, 0.3, NONE, r))).toContain('windup');
   });
 
+  it('an arena keeps everyone inside its ellipse', () => {
+    const r = rng();
+    const s = game(r);
+    const ring: Obstacle = { kind: 'arena', x: 7.5, y: 6.5, a: 6, b: 4 };
+    s.obstacles = [ring];
+    s.enemies = Array.from({ length: 6 }, (_, id) => makeEnemy(id, id % 2 ? 'rata' : 'jabali', { x: 5 + id, y: 6 }));
+    keepLevelAlive(s, 50);
+    s.enemies.at(-1)!.x = 7.5;
+    for (let t = 0; t < 20; t += STEP) {
+      step(s, { x: Math.cos(t * 0.5), y: Math.sin(t * 0.3) }, STEP, r);
+      for (const b of [s.guard, ...s.enemies]) expect(gap(ring, b)).toBeGreaterThan(0.2);
+    }
+  });
+
   it('traps cannot go inside one', () => {
     const r = rng();
-    const s = newGame(r);
+    const s = game(r);
     s.obstacles = [{ kind: 'circle', x: s.guard.x + 1.2, y: s.guard.y, r: 0.5 }];
     s.enemies = [];
     expect(dropTrap(s, r)).toEqual([]);
+  });
+});
+
+describe('Tornavía (level 1 zone)', () => {
+  it('nobody starts inside the pit, the bleachers or outside the ring', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const s = newGame(seeded(seed));
+      expect(s.obstacles.length).toBeGreaterThan(0);
+      for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.2);
+    }
   });
 });

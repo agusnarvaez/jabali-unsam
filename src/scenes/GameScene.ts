@@ -403,6 +403,7 @@ export class GameScene extends Phaser.Scene {
     gfx.lineStyle(3, 0xff00ff).fillStyle(0xff00ff, 0.25);
     for (const o of this.s.obstacles) {
       if (o.kind === 'circle') gfx.fillCircle(px(o.x), px(o.y), px(o.r)).strokeCircle(px(o.x), px(o.y), px(o.r));
+      else if (o.kind === 'arena') gfx.strokeEllipse(px(o.x), px(o.y), px(o.a * 2), px(o.b * 2));
       else gfx.fillRect(px(o.x), px(o.y), px(o.w), px(o.h)).strokeRect(px(o.x), px(o.y), px(o.w), px(o.h));
     }
     for (let c = 0; c <= 15; c++) gfx.lineStyle(1, 0xffffff, 0.2).lineBetween(px(c), 0, px(c), px(12));

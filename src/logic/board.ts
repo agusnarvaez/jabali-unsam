@@ -24,11 +24,26 @@ export const randomPoint = (rng: Rng): Vec => ({
   y: BOUNDS.minY + rng() * (BOUNDS.maxY - BOUNDS.minY),
 });
 
-/** Something in the way (building, tree, bench, car), in cells. Rects are axis-aligned, x/y is the top-left corner. */
-export type Obstacle = { kind: 'circle'; x: number; y: number; r: number } | { kind: 'rect'; x: number; y: number; w: number; h: number };
+/**
+ * Something in the way, in cells. circle/rect block their inside (rects are axis-aligned, x/y = top-left corner);
+ * arena is the opposite: an ellipse (centre x/y, radii a/b) you can't leave, like the ring of the Tornavía.
+ */
+export type Obstacle =
+  | { kind: 'circle'; x: number; y: number; r: number }
+  | { kind: 'rect'; x: number; y: number; w: number; h: number }
+  | { kind: 'arena'; x: number; y: number; a: number; b: number };
+
+/** ponytail: arena distance is radial in ellipse-space, not the exact closest point; fine for a playfield edge. */
+function arenaEdge(o: Extract<Obstacle, { kind: 'arena' }>, p: Vec) {
+  const q = { x: (p.x - o.x) / o.a, y: (p.y - o.y) / o.b };
+  const k = len(q) || 1e-9;
+  const at = { x: o.x + (q.x / k) * o.a, y: o.y + (q.y / k) * o.b };
+  return { at, inside: k > 1, gap: (1 - k) * Math.min(o.a, o.b) }; // "inside the obstacle" = outside the ellipse
+}
 
 /** Closest point of an obstacle's outline to `p`, and whether `p` is inside it. */
 function closest(o: Obstacle, p: Vec): { at: Vec; inside: boolean } {
+  if (o.kind === 'arena') return arenaEdge(o, p);
   if (o.kind === 'circle') {
     const n = norm({ x: p.x - o.x, y: p.y - o.y });
     return { at: { x: o.x + (len(n) ? n.x : 1) * o.r, y: o.y + n.y * o.r }, inside: dist(p, o) < o.r };
@@ -46,6 +61,7 @@ function closest(o: Obstacle, p: Vec): { at: Vec; inside: boolean } {
 
 /** Signed gap between `p` and the obstacle's outline (negative = inside). */
 export function gap(o: Obstacle, p: Vec): number {
+  if (o.kind === 'arena') return arenaEdge(o, p).gap;
   const c = closest(o, p);
   return c.inside ? -dist(p, c.at) : dist(p, c.at);
 }
@@ -61,9 +77,10 @@ export const clearance = (p: Vec, obstacles: readonly Obstacle[]) =>
 export function pushOut(b: Vec & { vx: number; vy: number }, o: Obstacle, bounce: boolean): boolean {
   const c = closest(o, b);
   const d = dist(b, c.at);
-  if (!c.inside && d >= BODY_RADIUS) return false;
+  if (o.kind === 'arena' ? gap(o, b) >= BODY_RADIUS : !c.inside && d >= BODY_RADIUS) return false;
   let n = norm({ x: b.x - c.at.x, y: b.y - c.at.y });
-  if (c.inside || !d) n = scaleV(n, -1); // from inside, the normal points the other way
+  if (o.kind === 'arena') n = norm({ x: -(b.x - o.x) / (o.a * o.a), y: -(b.y - o.y) / (o.b * o.b) }); // points inward
+  else if (c.inside || !d) n = scaleV(n, -1); // from inside, the normal points the other way
   if (!len(n)) n = { x: 0, y: -1 };
   b.x = c.at.x + n.x * BODY_RADIUS;
   b.y = c.at.y + n.y * BODY_RADIUS;
