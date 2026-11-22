@@ -20,12 +20,26 @@ const TORNAVIA: Obstacle[] = [
   tree(4.71, 11.2, 0.35), tree(10.7, 11.0, 0.35), tree(12.86, 10.3, 0.35), tree(12.97, 2.93, 0.35),
 ];
 
+const rect = (x: number, y: number, w: number, h: number): Obstacle => ({ kind: 'rect', x, y, w, h });
+const TANQUES: Obstacle[] = [
+  { kind: 'circle', x: 2.6, y: 2.9, r: 2.7 }, rect(4.0, 3.6, 1.9, 2.0), // Auditorio Tanque + its entrance
+  { kind: 'circle', x: 12.7, y: 8.0, r: 3.0 }, rect(8.2, 6.5, 1.6, 2.2), // MicroLab + its entrance
+  tree(6.2, 1.4, 1.0), tree(12.7, 1.1, 0.9), tree(14.8, 2.0, 0.6), tree(13.4, 4.5, 0.6),
+  tree(1.4, 9.9, 1.2), tree(3.3, 10.8, 1.0), tree(4.6, 11.2), tree(9.5, 9.9, 0.55), tree(14.3, 10.3, 1.0), tree(12.8, 11.3, 0.6),
+  tree(0.4, 5.3, 0.4), tree(2.5, 5.9, 0.45),
+  rect(9.0, 2.5, 1.1, 0.6), rect(1.0, 6.7, 1.1, 0.7), rect(7.2, 9.4, 1.1, 0.6), // benches
+  tree(10.4, 2.3, 0.25), tree(0.65, 6.8, 0.25), tree(6.85, 9.3, 0.25), // lamp posts
+];
+
 /** Zones with their own drawing; the rest still use the TP background with a tint. */
-const ART: Record<number, Pick<Zone, 'background' | 'obstacles'>> = { 1: { background: 'fondo-1', obstacles: TORNAVIA } };
+const ART: Record<number, Pick<Zone, 'background' | 'obstacles'>> = {
+  1: { background: 'fondo-1', obstacles: TORNAVIA },
+  2: { background: 'fondo-2', obstacles: TANQUES },
+};
 
 const ZONES: Omit<Zone, 'background' | 'obstacles'>[] = [
   { name: 'Tornavía', tint: 0xffffff, intro: 'Junio de 2018. Un jabalí cruzó el arroyo y apareció en el patio del Tornavía. Encerralo sin lastimarlo antes de que termine tu turno.' },
-  { name: 'Laboratorios', tint: 0xd8e4ff, intro: 'Se metió entre los laboratorios. Ahora son dos y no quieren saber nada con la ciencia.' },
+  { name: 'Auditorio Tanque', tint: 0xffffff, intro: 'Se escaparon hacia el Tanque y el MicroLab. Ahora son dos, y los edificios redondos son buenos para acorralarlos.' },
   { name: 'Comedor', tint: 0xffe2c4, intro: 'Olieron el choripán del comedor y vinieron con amigas: aparecieron las ratas, que saltan.' },
   { name: 'Biblioteca', tint: 0xe8dcc0, intro: 'Silencio en la biblioteca... salvo por los gruñidos. Los jabalíes se escapan si te acercás: usá las trampas.' },
   { name: 'Estacionamiento', tint: 0xc8c8d0, intro: 'Corren entre los autos. Un mate te da tiempo extra; una credencial, otra trampa.' },

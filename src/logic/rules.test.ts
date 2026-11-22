@@ -362,10 +362,15 @@ describe('obstacles', () => {
   });
 });
 
-describe('Tornavía (level 1 zone)', () => {
-  it('nobody starts inside the pit, the bleachers or outside the ring', () => {
+describe('drawn zones', () => {
+  it('nobody starts inside an obstacle (levels 1 and 2)', () => {
     for (let seed = 0; seed < 50; seed++) {
       const s = newGame(seeded(seed));
+      if (seed % 2) { // jump to level 2 by netting the only jabalí
+        Object.assign(s.guard, { x: s.enemies[0].x - 0.75, y: s.enemies[0].y, face: { x: 1, y: 0 } });
+        swingNet(s, seeded(seed));
+        expect(s.level).toBe(2);
+      }
       expect(s.obstacles.length).toBeGreaterThan(0);
       for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.2);
     }

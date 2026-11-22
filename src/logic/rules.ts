@@ -75,8 +75,10 @@ export const makeEnemy = (id: number, kind: EnemyKind, at: Vec, pace = 1): Enemy
 
 function startLevel(s: GameState, rng: Rng) {
   s.obstacles = zoneFor(s.level).obstacles;
-  // ponytail: the guard keeps his spot between levels; if a new zone puts something there, he is nudged out.
-  for (const o of s.obstacles) pushOut(s.guard, o, false);
+  // The guard keeps his spot between levels; if the new zone has something there, he is nudged out,
+  // and if that wedges him between two things, he is moved to a free spot.
+  for (let i = 0; i < 3; i++) for (const o of s.obstacles) pushOut(s.guard, o, false);
+  if (clearance(s.guard, s.obstacles) < 0) Object.assign(s.guard, pointAwayFromGuard(s, rng, 0));
   s.clock = CLOCK_START;
   s.combo = 0;
   s.powerUp = null;
