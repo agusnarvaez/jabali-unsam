@@ -38,7 +38,8 @@ export class MenuScene extends Phaser.Scene {
 
   create() {
     const { width, height } = this.scale;
-    this.add.image(0, 0, 'fondoMenu').setOrigin(0).setDisplaySize(width, height);
+    this.add.image(0, 0, 'menu').setOrigin(0).setDisplaySize(width, height);
+    this.add.rectangle(width / 2, 520, 560, 420, 0x000000, 0.45).setStrokeStyle(3, 0xe8a33d, 0.6); // keeps the items readable
     fit(this.add.image(width / 2, 150, 'titulo'), 820, 170);
     this.add.text(width / 2, 260, 'OPERACIÓN MIGUELETE', textStyle(22, COLORS.accent)).setOrigin(0.5);
 

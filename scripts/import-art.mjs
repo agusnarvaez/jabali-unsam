@@ -30,3 +30,14 @@ for (let n = 1; n <= 6; n++) {
   if (existsSync(`art/fondo-${n}.png`))
     await sharp(`art/fondo-${n}.png`).resize(1125, 900, { fit: 'cover' }).webp({ quality: 80 }).toFile(`${out}/fondo-${n}.webp`);
 }
+
+// Guard extras: an empty-handed near arm (replaces the one holding a net) and two whole-body poses for the tackle.
+// ponytail: pose regions are the boxes cut-parts.mjs finds in art/guardia-tacle.png (dive + flying cap, lying + cap);
+// re-check them if that sheet is redrawn.
+await webp(sharp('art/guardia-brazo.png').trim().resize({ height: 100 })).toFile(`${out}/guardia-6.webp`);
+const poses = { dive: { left: 156, top: 20, width: 1173, height: 569 }, land: { left: 86, top: 594, width: 1393, height: 414 } };
+for (const [name, box] of Object.entries(poses))
+  await webp(sharp('art/guardia-tacle.png').extract(box).resize({ width: 300 })).toFile(`${out}/guardia-${name}.webp`);
+
+// Menu illustration, cropped to the screen.
+if (existsSync('art/menu.png')) await sharp('art/menu.png').resize(1125, 900, { fit: 'cover' }).webp({ quality: 80 }).toFile(`${out}/menu.webp`);

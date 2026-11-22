@@ -36,8 +36,8 @@ const RIGS: Record<'jabali' | 'guardia', Rig> = {
       leg('guardia-4', 370, 800, Math.PI), { key: 'guardia-2', x: 337, y: 445, ox: 0.5, oy: 0.5, role: 'body' },
       leg('guardia-5', 520, 800, 0),
       { key: 'guardia-0', x: 372, y: 70, ox: 0.45, oy: 0.9, role: 'head' },
-      // ponytail: the sheet's near arm holds a net; until there is an empty-handed one, it reuses the far arm's drawing
-      { key: 'guardia-near-arm', tex: 'guardia-1', x: 555, y: 472, ox: 0.5, oy: 0.1, role: 'swing', phase: Math.PI, amp: 0.8 },
+      // The sheet's own near arm (guardia-3) holds a net; this one is drawn apart (art/guardia-brazo.png), empty-handed.
+      { key: 'guardia-6', x: 582, y: 486, ox: 0.5, oy: 0.06, role: 'swing', phase: Math.PI, amp: 0.8 },
     ],
   },
 };
@@ -56,6 +56,7 @@ interface Actor {
   head: number; tilt: number; // smoothed, so poses blend instead of snapping
   speed: number; // last frame's, to spot sudden stops
   tint: number; // each animal's own shade
+  pose?: Phaser.GameObjects.Image; // guard only: whole-body drawing for the dive and lying on the grass
 }
 // Subtle coat shades so a pack of jabalíes doesn't look copy-pasted.
 const COATS = [0xffffff, 0xf2e2d2, 0xe6d6c6, 0xfff2e6, 0xd8ccc0];
@@ -279,8 +280,9 @@ export class GameScene extends Phaser.Scene {
     }
     const shadow = this.add.ellipse(0, 0, w * 0.7, CELL * 0.22, 0x000000, 0.3);
     const size = base === 'guardia' ? 1 : 1.1 - (pace - 0.85) * 0.66; // the slow ones are the big ones
+    const pose = base === 'guardia' ? this.add.image(0, 0, 'guardia-dive').setOrigin(0.5, 0.8).setVisible(false) : undefined;
     return {
-      base, sprite, parts, shadow, sx: scale * size, sy: scale * size, phase: Math.random() * 6, pop: 0, right: true,
+      pose, base, sprite, parts, shadow, sx: scale * size, sy: scale * size, phase: Math.random() * 6, pop: 0, right: true,
       seed: Math.random() * 10, head: 0, tilt: 0, speed: 0, tint: base === 'guardia' ? 0xffffff : COATS[id % COATS.length],
     };
   }
@@ -352,10 +354,7 @@ export class GameScene extends Phaser.Scene {
       angle = Math.sin(this.time.now / 40) * 20;
       tint = 0xffb0b0;
       [head, legSwing, legSpeed] = [Math.sin(this.time.now / 70) * 0.3, 1.1, 0];
-    } else if (mode === 'dive' || mode === 'land') { // flying (or face down) toward where he was walking
-      const f = this.s.guard.face;
-      angle = (Math.atan2(f.x, -f.y) * 180) / Math.PI * 0.9;
-      [stretchX, stretchY, head, legSwing, legSpeed] = [1, mode === 'dive' ? 1.08 : 0.95, -0.25, mode === 'land' ? 0.15 : 0.05, 2];
+    } else if (mode === 'dive' || mode === 'land') { // drawn with the whole-body pose (below), not the puppet
       if (mode === 'dive' && Math.random() < 0.6) this.dust(x, y);
     } else if (mode === 'crouch') { // squats to put the trap down, then springs back up
       const c = Math.sin((1 - this.s.guard.crouch / CROUCH_TIME) * Math.PI);
@@ -380,14 +379,27 @@ export class GameScene extends Phaser.Scene {
         if (part.role === 'swing') img.setRotation(Math.sin(t + part.phase!) * legSwing * part.amp!);
         if (part.role === 'head') img.setRotation(head);
         if (part.role === 'body') img.setY(img.getData('y0') - Math.abs(Math.cos(a.phase)) * 6 * k); // bounces on the legs
-        if ((mode === 'dive' || mode === 'land') && part.key.includes('arm')) img.setRotation(-2.6 + Math.sin(t * 3) * 0.1);
-        if ((mode === 'dive' || mode === 'land') && part.key === 'guardia-1') img.setRotation(-2.4); // reaching out
       }
     }
     a.parts.forEach((img) => img.setTint(tint ?? a.tint));
     a.sprite.setPosition(x, y - hop * CELL * 0.18).setAngle(angle).setDepth(y)
       .setScale(a.sx * stretchX * a.pop * (a.right ? 1 : -1), a.sy * stretchY * a.pop);
     a.shadow.setPosition(x, y).setDepth(y - 1).setScale((1 - hop * 0.25) * a.pop);
+    if (a.pose) this.drawPose(a, x, y, mode);
+  }
+
+  /** Dive: flying, tilted the way he jumped. Land: face down on the grass. Otherwise the puppet is shown. */
+  private drawPose(a: Actor, x: number, y: number, mode: string) {
+    const posed = mode === 'dive' || mode === 'land';
+    a.sprite.setVisible(!posed);
+    a.pose!.setVisible(posed);
+    if (!posed) return;
+    const g = this.s.guard, side = a.right ? 1 : -1;
+    const tilt = mode === 'dive' ? (Math.atan2(g.face.y, Math.abs(g.face.x)) * 180) / Math.PI * 0.8 * side : 0;
+    a.pose!.setTexture(mode === 'dive' ? 'guardia-dive' : 'guardia-land').setFlipX(!a.right).setAngle(tilt)
+      .setPosition(x, y - (mode === 'dive' ? CELL * 0.35 : 0)).setDepth(y).setTint(a.tint);
+    a.pose!.setScale((CELL * 1.9) / a.pose!.width);
+    a.shadow.setScale(1.6, 1);
   }
 
   /** A dotted line on the floor to where a dive would land; orange when an animal is in the way. */
