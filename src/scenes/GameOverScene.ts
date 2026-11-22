@@ -45,7 +45,7 @@ export class GameOverScene extends Phaser.Scene {
     if (firebaseEnabled) textButton(this, width / 2, 770, 'RANKING', () => this.scene.start('leaderboard'), 24);
 
     this.input.keyboard!.on('keydown-ENTER', again);
-    const stop = onControl((c) => c === 'trap' && again());
+    const stop = onControl((c) => (c === 'trap' || c === 'net') && again());
     this.events.once('shutdown', stop);
   }
 }

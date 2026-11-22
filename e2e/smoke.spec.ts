@@ -34,7 +34,7 @@ test('boots to the menu and plays', async ({ page, isMobile }) => {
   await expect.poll(async () => (await guard(page)).x).toBeGreaterThan(before.x + 0.5);
 
   if (isMobile) await page.getByRole('button', { name: 'Poner trampa' }).tap();
-  else await page.keyboard.press('Space');
+  else await page.keyboard.press('e');
   await expect
     .poll(() => page.evaluate(() => (window as any).__game.scene.getScene('game').s.traps.filter((t: any) => t.placed).length)) // eslint-disable-line @typescript-eslint/no-explicit-any
     .toBe(1);

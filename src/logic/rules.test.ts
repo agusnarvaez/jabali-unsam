@@ -5,7 +5,7 @@ import {
 } from '../config';
 import { BOUNDS, dist, inBounds } from './board';
 import { seeded } from './rng';
-import { dropTrap, makeEnemy, newGame, step, trapsLeft, type GameEvent, type GameState } from './rules';
+import { dropTrap, makeEnemy, newGame, step, swingNet, trapsLeft, type GameEvent, type GameState } from './rules';
 
 const rng = () => seeded(42);
 const NONE = { x: 0, y: 0 };
@@ -19,6 +19,8 @@ function run(s: GameState, seconds: number, input = NONE, r = rng()): GameEvent[
 const types = (ev: GameEvent[]) => ev.map((e) => e.type);
 /** Leaves one jabalí parked in the far corner so catching others does not end the level. */
 const keepLevelAlive = (s: GameState, id = 99) => s.enemies.push({ ...makeEnemy(id, 'jabali', { x: BOUNDS.maxX, y: BOUNDS.maxY }), caught: false });
+/** An enemy right where the net lands (guard faces right at the start). */
+const inNet = (s: GameState, id: number) => makeEnemy(id, 'jabali', { x: s.guard.x + 0.75, y: s.guard.y });
 const freeze = (s: GameState) => s.enemies.forEach((e) => (e.timer = Infinity)); // walkers keep heading, never turn
 
 describe('newGame', () => {
@@ -74,63 +76,85 @@ describe('guard physics', () => {
   });
 });
 
-describe('catching', () => {
-  it('touching a walking enemy catches it: +points, +2 s capped', () => {
-    const s = newGame(rng());
-    s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x + 0.5, y: s.guard.y })];
+describe('catching with the net', () => {
+  it('catches what is in front: +points, +2 s capped; touching alone does not', () => {
+    const r = rng();
+    const s = newGame(r);
+    s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x, y: s.guard.y })]; // right on top of him
     keepLevelAlive(s);
+    s.enemies.forEach((e) => (e.mode = 'tired'));
+    expect(types(step(s, NONE, STEP, r))).not.toContain('catch');
+    s.enemies[0] = inNet(s, 0);
     s.clock = 100;
-    const ev = step(s, NONE, STEP, rng());
-    expect(ev).toEqual([expect.objectContaining({ type: 'catch', by: 'guard', points: CATCH_POINTS })]);
+    expect(swingNet(s, r)).toEqual([{ type: 'netSwing' }, expect.objectContaining({ type: 'catch', by: 'net', points: CATCH_POINTS })]);
     expect(s.score).toBe(CATCH_POINTS);
-    expect(s.clock).toBeCloseTo(102 - STEP);
+    expect(s.clock).toBe(102);
+  });
+
+  it('misses what is behind, and needs a moment before swinging again', () => {
+    const r = rng();
+    const s = newGame(r);
+    s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x - 0.75, y: s.guard.y })];
+    keepLevelAlive(s);
+    expect(types(swingNet(s, r))).toEqual(['netSwing']);
+    s.enemies[0] = inNet(s, 0);
+    expect(swingNet(s, r)).toEqual([]); // still swinging
+    run(s, 0.4, NONE, r);
+    Object.assign(s.enemies[0], { x: s.guard.x + 0.75, y: s.guard.y });
+    expect(types(swingNet(s, r))).toContain('catch');
   });
 
   it('catching the last one levels up: N jabalíes + N/3 ratas, traps back in stock', () => {
     const r = rng();
     const s = newGame(r);
     s.level = 5;
+    s.enemies = [];
     dropTrap(s, r);
-    s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x + 0.3, y: s.guard.y })];
-    const ev = step(s, NONE, STEP, r);
+    s.guard.crouch = 0;
+    s.enemies = [inNet(s, 0)];
+    const ev = swingNet(s, r);
     expect(ev.at(-1)).toEqual({ type: 'levelUp', level: 6 });
     expect(s.enemies.filter((e) => e.kind === 'jabali')).toHaveLength(6);
     expect(s.enemies.filter((e) => e.kind === 'rata')).toHaveLength(2);
     expect(trapsLeft(s)).toBe(TRAPS);
-    expect(s.clock).toBeCloseTo(CLOCK_START, 1);
+    expect(s.clock).toBe(CLOCK_START);
   });
 
   it('chained catches multiply points up to the max combo, then reset after the window', () => {
     const r = rng();
     const s = newGame(r);
     const pts: number[] = [];
-    for (let i = 0; i < 5; i++) {
-      s.enemies = [makeEnemy(i, 'jabali', { x: s.guard.x + 0.2, y: s.guard.y })];
+    const swing = (id: number) => {
+      s.enemies = [inNet(s, id)];
       keepLevelAlive(s);
-      pts.push(...step(s, NONE, STEP, r).flatMap((e) => (e.type === 'catch' ? [e.points] : [])));
-    }
+      s.guard.swing = 0;
+      return swingNet(s, r).flatMap((e) => (e.type === 'catch' ? [e] : []));
+    };
+    for (let i = 0; i < 5; i++) pts.push(...swing(i).map((e) => e.points));
     expect(pts).toEqual([1, 2, 3, 4, 4].map((c) => c * CATCH_POINTS));
     s.lastCatchAt = s.time - 10;
-    s.enemies = [makeEnemy(9, 'jabali', { x: s.guard.x + 0.2, y: s.guard.y })];
-    keepLevelAlive(s);
-    expect(step(s, NONE, STEP, r)).toEqual([expect.objectContaining({ points: CATCH_POINTS, combo: 1 })]);
+    expect(swing(9)).toEqual([expect.objectContaining({ points: CATCH_POINTS, combo: 1 })]);
     expect(COMBO_MAX).toBe(4);
   });
 });
 
 describe('traps', () => {
-  it('drops in front of the guard, not on top of another, max 3', () => {
+  it('crouches to drop one in front, not on top of another, max 3', () => {
     const r = rng();
     const s = newGame(r);
     s.enemies = [];
     expect(dropTrap(s, r)[0]).toMatchObject({ type: 'trapPlaced', trap: { x: s.guard.x + 0.9, y: s.guard.y } });
+    const x = s.guard.x;
+    run(s, 0.2, { x: 1, y: 0 });
+    expect(s.guard.x).toBe(x); // crouching: can't walk
+    run(s, 0.3);
     expect(dropTrap(s, r)).toEqual([]); // same spot
-    run(s, 0.4, { x: 0, y: 1 });
+    run(s, 0.8, { x: 0, y: 1 });
     dropTrap(s, r);
-    run(s, 0.4, { x: 0, y: 1 });
+    run(s, 0.8, { x: 0, y: 1 });
     dropTrap(s, r);
     expect(trapsLeft(s)).toBe(0);
-    run(s, 0.4, { x: 0, y: 1 });
+    run(s, 0.8, { x: 0, y: 1 });
     expect(dropTrap(s, r)).toEqual([]);
   });
 
@@ -230,8 +254,8 @@ describe('power-ups', () => {
       step(s, NONE, STEP, r);
     }
     expect(s.traps).toHaveLength(MAX_TRAPS);
-    Object.assign(s.enemies[0], { x: s.guard.x + 0.2, y: s.guard.y });
-    step(s, NONE, STEP, r); // catches the only jabalí -> level 2
+    Object.assign(s.enemies[0], { x: s.guard.x + 0.75, y: s.guard.y });
+    swingNet(s, r); // catches the only jabalí -> level 2
     expect(s.traps).toHaveLength(TRAPS);
   });
 });
@@ -242,9 +266,8 @@ describe('score plausibility (mirrors firestore.rules)', () => {
     const s = newGame(r);
     while (s.level < 60) {
       const e = s.enemies.find((x) => !x.caught)!;
-      Object.assign(s.guard, { x: e.x, y: e.y, stun: 0 });
-      e.mode = 'walk';
-      step(s, NONE, STEP, r);
+      Object.assign(s.guard, { x: e.x - 0.75, y: e.y, face: { x: 1, y: 0 }, stun: 0, swing: 0, crouch: 0 });
+      swingNet(s, r);
       expect(s.score).toBeLessThan(SCORE_CAP_FACTOR * s.level * (s.level + 1));
       expect(s.score % 20).toBe(0);
     }

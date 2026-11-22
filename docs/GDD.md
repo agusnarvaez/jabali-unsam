@@ -24,10 +24,10 @@ Cada nivel es una zona del campus y el último es la salida a la calle Francia, 
 |---|---|---|
 | Tablero | 15 × 12 celdas; la fila de arriba es el HUD | `src/config.ts` |
 | Movimiento | Libre en 8 direcciones (flechas, WASD o D-pad) con aceleración e inercia | `step`, `src/config.ts` |
-| Trampas | 3. Espacio o TRAMPA la deja adelante tuyo, hacia donde mirás. Si atrapa, vuelve a tu stock | `dropTrap` |
+| Trampas | 3. E o TRAMPA: te agachás 0,35 s (quieto) y la dejás adelante tuyo. Si atrapa, vuelve a tu stock | `dropTrap` |
 | Enemigos | Nivel N: N jabalíes + N/3 ratas. Nunca aparecen a menos de 3 celdas tuyas | `startLevel` |
 | Movimiento enemigo | Jabalí: deambula y huye si te acercás; acorralado contra una pared se pone rojo, embiste y te tira 1 s; después queda cansado (momento de atraparlo). Rata: corre y hace piques cortos | `stepJabali`, `stepRata` |
-| Atrapar | Tocarlo (salvo mientras embiste) o que pise una trampa: +20 puntos y +2 s (tope 140 s) | `resolveCatches` |
+| Atrapar | Con la red (Espacio / RED): atrapa lo que esté en el círculo adelante tuyo; 0,35 s entre redazos. O que pise una trampa. +20 puntos y +2 s (tope 140 s). Tocarlo no alcanza | `swingNet`, `resolveContacts` |
 | Reloj | 140 s por nivel. Si llega a 0 perdés una vida y vuelve a 140 | `step` |
 | Vidas | 3. Sin vidas, game over | `step` |
 | Nivel 20+ | El campus se convierte en Mordor | `GameScene` |

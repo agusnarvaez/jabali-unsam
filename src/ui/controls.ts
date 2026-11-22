@@ -1,5 +1,5 @@
 // Single input channel shared by the keyboard and the on-screen touch buttons.
-export type Control = 'up' | 'down' | 'left' | 'right' | 'trap';
+export type Control = 'up' | 'down' | 'left' | 'right' | 'net' | 'trap';
 type Listener = (c: Control) => void;
 
 const listeners = new Set<Listener>();

@@ -12,11 +12,13 @@ const HOW_TO = [
   'Campus Miguelete. Sos de seguridad:',
   'encerralo sin lastimarlo.',
   '',
-  'FLECHAS / D-PAD: moverte',
-  'ESPACIO / TRAMPA: jaula adelante tuyo',
+  'FLECHAS / WASD / D-PAD: moverte',
+  'ESPACIO / RED: atrapar con la red',
+  'E / TRAMPA: dejar una jaula adelante',
   'P / II: pausa    M: sonido',
   '',
-  'Los jabalíes huyen si te acercás.',
+  'Huyen si te acercás. Acorralados, embisten:',
+  'esquivalos y atrapalos cuando se cansan.',
   'Atrapar seguido suma COMBO (hasta x4).',
   'MATE: +15 s   CREDENCIAL: +1 trampa',
   'Si el reloj llega a 0 perdés una vida.',
@@ -68,7 +70,7 @@ export class MenuScene extends Phaser.Scene {
     const stopControls = onControl((c) => {
       if (c === 'up') this.select(this.selected - 1);
       if (c === 'down') this.select(this.selected + 1);
-      if (c === 'trap') this.activate(this.selected);
+      if (c === 'trap' || c === 'net') this.activate(this.selected);
     });
     this.events.once('shutdown', () => { stopPlayer(); stopControls(); });
 

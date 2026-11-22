@@ -1,6 +1,6 @@
 import {
   CATCH_BONUS_SECONDS, CATCH_DISTANCE, CATCH_POINTS, CHARGE_RADIUS, CHARGE_SPEED, CHARGE_TIME, CHARGE_WINDUP, CLOCK_START,
-  COMBO_MAX, COMBO_WINDOW, FLEE_BOOST, FLEE_RADIUS, GUARD_ACCEL, GUARD_FRICTION, GUARD_SPEED, KNOCKBACK, LIVES, MATE_SECONDS,
+  COMBO_MAX, COMBO_WINDOW, CROUCH_TIME, NET_RADIUS, NET_REACH, NET_TIME, FLEE_BOOST, FLEE_RADIUS, GUARD_ACCEL, GUARD_FRICTION, GUARD_SPEED, KNOCKBACK, LIVES, MATE_SECONDS,
   MAX_TRAPS, POWERUP_EVERY, POWERUP_TTL, RAT_DASH_EVERY, RAT_DASH_SPEED, RAT_DASH_TIME, RAT_SPEED, SPAWN_MIN_DISTANCE,
   STUN_TIME, TIRED_TIME, TRAP_DISTANCE, TRAPS, TURN_RATE, jabaliSpeed,
 } from '../config';
@@ -13,13 +13,15 @@ export type PowerUpKind = 'mate' | 'credencial';
 export type EnemyMode = 'walk' | 'flee' | 'windup' | 'charge' | 'tired' | 'dash';
 
 export interface Body extends Vec { vx: number; vy: number }
-export interface Guard extends Body { face: Vec; stun: number }
+/** stun: knocked down; swing: net in the air; crouch: putting a trap down (seconds left of each). */
+export interface Guard extends Body { face: Vec; stun: number; swing: number; crouch: number }
 export interface Enemy extends Body { id: number; kind: EnemyKind; heading: Vec; mode: EnemyMode; timer: number; caught: boolean }
 export interface Trap extends Vec { id: number; placed: boolean }
 export interface PowerUp extends Vec { kind: PowerUpKind; ttl: number }
 
 export type GameEvent =
-  | { type: 'catch'; enemy: Enemy; by: 'guard' | 'trap'; points: number; combo: number }
+  | { type: 'catch'; enemy: Enemy; by: 'net' | 'trap'; points: number; combo: number }
+  | { type: 'netSwing' }
   | { type: 'trapPlaced'; trap: Trap }
   | { type: 'windup'; enemy: Enemy }
   | { type: 'guardHit'; enemy: Enemy }
@@ -49,7 +51,7 @@ export interface GameState {
 export function newGame(rng: Rng): GameState {
   const s: GameState = {
     level: 1, score: 0, lives: LIVES, clock: CLOCK_START, time: 0, combo: 0, lastCatchAt: -Infinity,
-    guard: { x: 7.5, y: 6.5, vx: 0, vy: 0, face: { x: 1, y: 0 }, stun: 0 },
+    guard: { x: 7.5, y: 6.5, vx: 0, vy: 0, face: { x: 1, y: 0 }, stun: 0, swing: 0, crouch: 0 },
     enemies: [], traps: [], powerUp: null, nextPowerUp: POWERUP_EVERY, over: false,
   };
   startLevel(s, rng);
@@ -121,9 +123,13 @@ const randomHeading = (rng: Rng): Vec => {
 function stepGuard(s: GameState, input: Vec, dt: number) {
   const g = s.guard;
   const dir = norm(input);
+  g.swing = Math.max(0, g.swing - dt);
   if (g.stun > 0) {
     g.stun -= dt;
     accelerate(g, { x: 0, y: 0 }, GUARD_FRICTION * 0.6, dt); // slides from the knockback
+  } else if (g.crouch > 0) {
+    g.crouch -= dt;
+    accelerate(g, { x: 0, y: 0 }, GUARD_FRICTION * 2, dt);
   } else if (len(dir)) {
     g.face = dir;
     accelerate(g, scale(dir, GUARD_SPEED), GUARD_ACCEL, dt);
@@ -191,38 +197,57 @@ function stepRata(e: Enemy, dt: number, rng: Rng) {
 
 // ---------- rules ----------
 
-/** Catch every free enemy touching a placed trap, or the guard (a charging jabalí knocks him down instead). */
-function resolveCatches(s: GameState, rng: Rng): GameEvent[] {
-  const events: GameEvent[] = [];
-  const g = s.guard;
-  for (const e of s.enemies) {
-    if (e.caught) continue;
-    const trap = s.traps.find((t) => t.placed && dist(t, e) < TRAP_DISTANCE);
-    const touching = dist(g, e) < CATCH_DISTANCE;
-    if (!trap && touching && e.mode === 'charge') {
-      g.stun = STUN_TIME;
-      [g.vx, g.vy] = [e.heading.x * KNOCKBACK, e.heading.y * KNOCKBACK];
-      [e.mode, e.timer] = ['tired', TIRED_TIME];
-      events.push({ type: 'guardHit', enemy: e });
-      continue;
-    }
-    const byGuard = touching && g.stun <= 0;
-    if (!trap && !byGuard) continue;
-    e.caught = true;
-    s.combo = s.time - s.lastCatchAt <= COMBO_WINDOW ? Math.min(COMBO_MAX, s.combo + 1) : 1;
-    s.lastCatchAt = s.time;
-    const points = CATCH_POINTS * s.combo;
-    s.score += points;
-    s.clock = Math.min(CLOCK_START, s.clock + CATCH_BONUS_SECONDS);
-    if (trap && !byGuard) trap.placed = false; // a used trap goes back to stock
-    events.push({ type: 'catch', enemy: e, by: byGuard ? 'guard' : 'trap', points, combo: s.combo });
-  }
+function catchEnemy(s: GameState, e: Enemy, by: 'net' | 'trap'): GameEvent {
+  e.caught = true;
+  s.combo = s.time - s.lastCatchAt <= COMBO_WINDOW ? Math.min(COMBO_MAX, s.combo + 1) : 1;
+  s.lastCatchAt = s.time;
+  const points = CATCH_POINTS * s.combo;
+  s.score += points;
+  s.clock = Math.min(CLOCK_START, s.clock + CATCH_BONUS_SECONDS);
+  return { type: 'catch', enemy: e, by, points, combo: s.combo };
+}
+
+/** After any catch: if nobody is left, on to the next level. */
+function maybeLevelUp(s: GameState, events: GameEvent[], rng: Rng): GameEvent[] {
   if (events.some((e) => e.type === 'catch') && s.enemies.every((e) => e.caught)) {
     s.level++;
     startLevel(s, rng);
     events.push({ type: 'levelUp', level: s.level });
   }
   return events;
+}
+
+/** Enemies stepping on a placed trap are caught; a charging jabalí that reaches the guard knocks him down. */
+function resolveContacts(s: GameState, rng: Rng): GameEvent[] {
+  const events: GameEvent[] = [];
+  const g = s.guard;
+  for (const e of s.enemies) {
+    if (e.caught) continue;
+    const trap = s.traps.find((t) => t.placed && dist(t, e) < TRAP_DISTANCE);
+    if (trap) {
+      trap.placed = false; // a used trap goes back to stock
+      events.push(catchEnemy(s, e, 'trap'));
+    } else if (e.mode === 'charge' && dist(g, e) < CATCH_DISTANCE) {
+      Object.assign(g, { stun: STUN_TIME, swing: 0, crouch: 0, vx: e.heading.x * KNOCKBACK, vy: e.heading.y * KNOCKBACK });
+      [e.mode, e.timer] = ['tired', TIRED_TIME];
+      events.push({ type: 'guardHit', enemy: e });
+    }
+  }
+  return maybeLevelUp(s, events, rng);
+}
+
+/** Where the net lands: a circle just in front of the guard. */
+export const netSpot = (g: Guard): Vec => ({ x: g.x + g.face.x * NET_REACH, y: g.y + g.face.y * NET_REACH });
+
+/** Swings the net: catches every free enemy inside it (a charging jabalí too, if you time it). */
+export function swingNet(s: GameState, rng: Rng): GameEvent[] {
+  const g = s.guard;
+  if (s.over || g.stun > 0 || g.crouch > 0 || g.swing > 0) return [];
+  g.swing = NET_TIME;
+  const spot = netSpot(g);
+  const events: GameEvent[] = [{ type: 'netSwing' }];
+  for (const e of s.enemies) if (!e.caught && dist(spot, e) < NET_RADIUS) events.push(catchEnemy(s, e, 'net'));
+  return maybeLevelUp(s, events, rng);
 }
 
 function stepPowerUp(s: GameState, dt: number, rng: Rng): GameEvent[] {
@@ -247,18 +272,19 @@ function stepPowerUp(s: GameState, dt: number, rng: Rng): GameEvent[] {
 
 export const trapsLeft = (s: GameState) => s.traps.filter((t) => !t.placed).length;
 
-/** Drops a cage just in front of the guard. */
+/** Crouches and drops a cage just in front of the guard. */
 export function dropTrap(s: GameState, rng: Rng): GameEvent[] {
   const g = s.guard;
   const trap = s.traps.find((t) => !t.placed);
-  if (s.over || g.stun > 0 || !trap) return [];
+  if (s.over || g.stun > 0 || g.crouch > 0 || g.swing > 0 || !trap) return [];
   const at = {
     x: Math.min(BOUNDS.maxX, Math.max(BOUNDS.minX, g.x + g.face.x * 0.9)),
     y: Math.min(BOUNDS.maxY, Math.max(BOUNDS.minY, g.y + g.face.y * 0.9)),
   };
   if (s.traps.some((t) => t.placed && dist(t, at) < 0.8)) return [];
   Object.assign(trap, at, { placed: true });
-  return [{ type: 'trapPlaced', trap }, ...resolveCatches(s, rng)];
+  g.crouch = CROUCH_TIME;
+  return [{ type: 'trapPlaced', trap }, ...resolveContacts(s, rng)];
 }
 
 /** Advances the game by `dt` seconds. `input` is the direction the player is pushing (any length, 0 = none). */
@@ -272,7 +298,7 @@ export function step(s: GameState, input: Vec, dt: number, rng: Rng): GameEvent[
     if (e.kind === 'jabali') events.push(...stepJabali(s, e, dt, rng));
     else stepRata(e, dt, rng);
   }
-  events.push(...resolveCatches(s, rng), ...stepPowerUp(s, dt, rng));
+  events.push(...resolveContacts(s, rng), ...stepPowerUp(s, dt, rng));
   s.clock -= dt;
   if (s.clock <= 0) {
     s.lives--;
