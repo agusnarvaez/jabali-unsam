@@ -3,7 +3,7 @@ import {
   CATCH_POINTS, CHARGE_WINDUP, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, MAX_TRAPS, POWERUP_EVERY,
   POWERUP_TTL, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS,
 } from '../config';
-import { BOUNDS, dist, inBounds } from './board';
+import { BOUNDS, dist, gap, inBounds, type Obstacle } from './board';
 import { seeded } from './rng';
 import { dropTrap, makeEnemy, newGame, step, swingNet, trapsLeft, type GameEvent, type GameState } from './rules';
 
@@ -291,5 +291,52 @@ describe('score plausibility (mirrors firestore.rules)', () => {
       expect(s.score).toBeLessThan(SCORE_CAP_FACTOR * s.level * (s.level + 1));
       expect(s.score % 20).toBe(0);
     }
+  });
+});
+
+describe('obstacles', () => {
+  const tree: Obstacle = { kind: 'circle', x: 10, y: 6.5, r: 0.8 };
+  const kiosk: Obstacle = { kind: 'rect', x: 4, y: 3, w: 2, h: 1.5 };
+
+  it('nobody walks through them: the guard slides along, animals bounce off', () => {
+    const r = rng();
+    const s = newGame(r);
+    s.obstacles = [tree, kiosk];
+    s.enemies = Array.from({ length: 10 }, (_, id) => makeEnemy(id, id % 3 ? 'jabali' : 'rata', { x: 1 + id * 1.3, y: 9 }));
+    keepLevelAlive(s, 50);
+    Object.assign(s.guard, { x: 7.5, y: 6.5 });
+    for (let t = 0; t < 30; t += STEP) {
+      step(s, { x: Math.cos(t), y: Math.sin(t * 0.7) }, STEP, r); // wander around everywhere
+      for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.3);
+    }
+  });
+
+  it('the guard walking into a tree stops at its edge', () => {
+    const r = rng();
+    const s = newGame(r);
+    s.obstacles = [tree];
+    s.enemies = [];
+    Object.assign(s.guard, { x: 7, y: 6.5 });
+    run(s, 2, { x: 1, y: 0 }, r);
+    expect(s.guard.x).toBeCloseTo(tree.x - 0.8 - 0.35, 1);
+  });
+
+  it('a jabalí backed against one charges, like against a wall', () => {
+    const r = rng();
+    const s = newGame(r);
+    s.obstacles = [tree];
+    s.enemies = [makeEnemy(0, 'jabali', { x: tree.x - 1.2, y: tree.y })];
+    keepLevelAlive(s);
+    s.enemies[1].x = BOUNDS.minX;
+    Object.assign(s.guard, { x: tree.x - 3, y: tree.y });
+    expect(types(run(s, 0.3, NONE, r))).toContain('windup');
+  });
+
+  it('traps cannot go inside one', () => {
+    const r = rng();
+    const s = newGame(r);
+    s.obstacles = [{ kind: 'circle', x: s.guard.x + 1.2, y: s.guard.y, r: 0.5 }];
+    s.enemies = [];
+    expect(dropTrap(s, r)).toEqual([]);
   });
 });

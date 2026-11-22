@@ -119,6 +119,7 @@ export class GameScene extends Phaser.Scene {
     kb.on('keydown-P', () => this.togglePause());
     kb.on('keydown-ESC', () => this.togglePause());
     kb.on('keydown-M', () => toggleMute(this));
+    if (import.meta.env.DEV) kb.on('keydown-O', () => this.toggleObstacles()); // to trace obstacles over a new background
     const stop = onControl((c) => this.control(c));
     this.events.once('shutdown', stop);
 
@@ -389,6 +390,23 @@ export class GameScene extends Phaser.Scene {
     const rot = p < 0.3 ? -0.9 * (p / 0.3) : -0.9 + 2.4 * Math.sin(((p - 0.3) / 0.7) * Math.PI * 0.5);
     arm.setRotation(p > 0.85 ? rot * (1 - (p - 0.85) / 0.15) : rot);
     torso.setRotation(Math.max(0, rot) * 0.12); // leans into it
+  }
+
+  private obstacleDebug?: Phaser.GameObjects.Graphics;
+  private toggleObstacles() {
+    if (this.obstacleDebug) {
+      this.obstacleDebug.destroy();
+      this.obstacleDebug = undefined;
+      return;
+    }
+    const gfx = (this.obstacleDebug = this.add.graphics().setDepth(1500));
+    gfx.lineStyle(3, 0xff00ff).fillStyle(0xff00ff, 0.25);
+    for (const o of this.s.obstacles) {
+      if (o.kind === 'circle') gfx.fillCircle(px(o.x), px(o.y), px(o.r)).strokeCircle(px(o.x), px(o.y), px(o.r));
+      else gfx.fillRect(px(o.x), px(o.y), px(o.w), px(o.h)).strokeRect(px(o.x), px(o.y), px(o.w), px(o.h));
+    }
+    for (let c = 0; c <= 15; c++) gfx.lineStyle(1, 0xffffff, 0.2).lineBetween(px(c), 0, px(c), px(12));
+    for (let r = 0; r <= 12; r++) gfx.lineBetween(0, px(r), px(15), px(r));
   }
 
   private whoosh() {

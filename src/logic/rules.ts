@@ -4,7 +4,8 @@ import {
   MAX_TRAPS, POWERUP_EVERY, POWERUP_TTL, RAT_DASH_EVERY, RAT_DASH_SPEED, RAT_DASH_TIME, RAT_SPEED, SPAWN_MIN_DISTANCE,
   STUN_TIME, TIRED_TIME, TRAP_DISTANCE, TRAPS, TURN_RATE, jabaliSpeed,
 } from '../config';
-import { BOUNDS, dist, len, norm, randomPoint, wallDistance, type Vec } from './board';
+import { zoneFor } from '../story';
+import { BOUNDS, clearance, dist, len, norm, pushOut, randomPoint, type Obstacle, type Vec } from './board';
 import type { Rng } from './rng';
 
 export type EnemyKind = 'jabali' | 'rata';
@@ -46,6 +47,7 @@ export interface GameState {
   guard: Guard;
   enemies: Enemy[];
   traps: Trap[];
+  obstacles: Obstacle[]; // this level's zone
   powerUp: PowerUp | null;
   nextPowerUp: number; // seconds until the next power-up may appear
   over: boolean;
@@ -55,15 +57,16 @@ export function newGame(rng: Rng): GameState {
   const s: GameState = {
     level: 1, score: 0, lives: LIVES, clock: CLOCK_START, time: 0, combo: 0, lastCatchAt: -Infinity,
     guard: { x: 7.5, y: 6.5, vx: 0, vy: 0, face: { x: 1, y: 0 }, stun: 0, swing: 0, crouch: 0 },
-    enemies: [], traps: [], powerUp: null, nextPowerUp: POWERUP_EVERY, over: false,
+    enemies: [], traps: [], obstacles: [], powerUp: null, nextPowerUp: POWERUP_EVERY, over: false,
   };
   startLevel(s, rng);
   return s;
 }
 
+/** A free spot (not in an obstacle) at least `min` cells from the guard. */
 const pointAwayFromGuard = (s: GameState, rng: Rng, min: number) => {
   let p = randomPoint(rng);
-  while (dist(p, s.guard) < min) p = randomPoint(rng);
+  while (dist(p, s.guard) < min || clearance(p, s.obstacles) < 0.2) p = randomPoint(rng);
   return p;
 };
 
@@ -71,6 +74,9 @@ export const makeEnemy = (id: number, kind: EnemyKind, at: Vec, pace = 1): Enemy
   ({ id, kind, ...at, vx: 0, vy: 0, heading: { x: -1, y: 0 }, mode: 'walk', timer: 0, caught: false, pace, gait: 1 });
 
 function startLevel(s: GameState, rng: Rng) {
+  s.obstacles = zoneFor(s.level).obstacles;
+  // ponytail: the guard keeps his spot between levels; if a new zone puts something there, he is nudged out.
+  for (const o of s.obstacles) pushOut(s.guard, o, false);
   s.clock = CLOCK_START;
   s.combo = 0;
   s.powerUp = null;
@@ -100,8 +106,8 @@ const steer = (b: Body, target: Vec, dt: number) => {
   b.vy += (target.y - b.vy) * k;
 };
 
-/** Integrates position and keeps the body inside the board. Returns true if it hit a wall. */
-function integrate(b: Body, dt: number, bounce: boolean): boolean {
+/** Integrates position and keeps the body inside the board and out of obstacles. Returns true if it hit something. */
+function integrate(s: GameState, b: Body, dt: number, bounce: boolean): boolean {
   b.x += b.vx * dt;
   b.y += b.vy * dt;
   let hit = false;
@@ -114,6 +120,7 @@ function integrate(b: Body, dt: number, bounce: boolean): boolean {
   };
   clamp('x', 'vx', BOUNDS.minX, BOUNDS.maxX);
   clamp('y', 'vy', BOUNDS.minY, BOUNDS.maxY);
+  for (const o of s.obstacles) hit = pushOut(b, o, bounce) || hit;
   return hit;
 }
 
@@ -139,7 +146,7 @@ function stepGuard(s: GameState, input: Vec, dt: number) {
   } else {
     accelerate(g, { x: 0, y: 0 }, GUARD_FRICTION, dt);
   }
-  integrate(g, dt, false);
+  integrate(s, g, dt, false);
 }
 
 function stepJabali(s: GameState, e: Enemy, dt: number, rng: Rng): GameEvent[] {
@@ -165,7 +172,7 @@ function stepJabali(s: GameState, e: Enemy, dt: number, rng: Rng): GameEvent[] {
       if (e.timer <= 0) e.mode = 'walk';
       break;
     default:
-      if (d < CHARGE_RADIUS && wallDistance(e) < 0.8 && g.stun <= 0) {
+      if (d < CHARGE_RADIUS && clearance(e, s.obstacles) < 0.8 && g.stun <= 0) {
         [e.mode, e.timer] = ['windup', CHARGE_WINDUP];
         return [{ type: 'windup', enemy: e }];
       }
@@ -183,13 +190,13 @@ function stepJabali(s: GameState, e: Enemy, dt: number, rng: Rng): GameEvent[] {
         steer(e, e.mode === 'graze' ? { x: 0, y: 0 } : scale(e.heading, speed * e.gait), dt);
       }
   }
-  const hitWall = integrate(e, dt, true);
+  const hitWall = integrate(s, e, dt, true);
   if (hitWall && e.mode === 'charge') [e.mode, e.timer] = ['tired', TIRED_TIME]; // smacked into the wall
   if (hitWall && e.mode === 'walk') e.heading = norm({ x: e.vx, y: e.vy });
   return [];
 }
 
-function stepRata(e: Enemy, dt: number, rng: Rng) {
+function stepRata(s: GameState, e: Enemy, dt: number, rng: Rng) {
   e.timer -= dt;
   if (e.timer <= 0) {
     if (e.mode === 'dash') [e.mode, e.timer] = ['walk', RAT_DASH_EVERY[0] + rng() * (RAT_DASH_EVERY[1] - RAT_DASH_EVERY[0])];
@@ -199,7 +206,7 @@ function stepRata(e: Enemy, dt: number, rng: Rng) {
     }
   }
   if (e.mode === 'walk') steer(e, scale(e.heading, RAT_SPEED * e.pace), dt);
-  if (integrate(e, dt, true)) e.heading = norm({ x: e.vx, y: e.vy });
+  if (integrate(s, e, dt, true)) e.heading = norm({ x: e.vx, y: e.vy });
 }
 
 // ---------- rules ----------
@@ -288,7 +295,7 @@ export function dropTrap(s: GameState, rng: Rng): GameEvent[] {
     x: Math.min(BOUNDS.maxX, Math.max(BOUNDS.minX, g.x + g.face.x * 0.9)),
     y: Math.min(BOUNDS.maxY, Math.max(BOUNDS.minY, g.y + g.face.y * 0.9)),
   };
-  if (s.traps.some((t) => t.placed && dist(t, at) < 0.8)) return [];
+  if (s.traps.some((t) => t.placed && dist(t, at) < 0.8) || clearance(at, s.obstacles) < 0) return [];
   Object.assign(trap, at, { placed: true });
   g.crouch = CROUCH_TIME;
   return [{ type: 'trapPlaced', trap }, ...resolveContacts(s, rng)];
@@ -303,7 +310,7 @@ export function step(s: GameState, input: Vec, dt: number, rng: Rng): GameEvent[
   for (const e of s.enemies) {
     if (e.caught) continue;
     if (e.kind === 'jabali') events.push(...stepJabali(s, e, dt, rng));
-    else stepRata(e, dt, rng);
+    else stepRata(s, e, dt, rng);
   }
   events.push(...resolveContacts(s, rng), ...stepPowerUp(s, dt, rng));
   s.clock -= dt;

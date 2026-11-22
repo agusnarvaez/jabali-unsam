@@ -23,3 +23,56 @@ export const randomPoint = (rng: Rng): Vec => ({
   x: BOUNDS.minX + rng() * (BOUNDS.maxX - BOUNDS.minX),
   y: BOUNDS.minY + rng() * (BOUNDS.maxY - BOUNDS.minY),
 });
+
+/** Something in the way (building, tree, bench, car), in cells. Rects are axis-aligned, x/y is the top-left corner. */
+export type Obstacle = { kind: 'circle'; x: number; y: number; r: number } | { kind: 'rect'; x: number; y: number; w: number; h: number };
+
+/** Closest point of an obstacle's outline to `p`, and whether `p` is inside it. */
+function closest(o: Obstacle, p: Vec): { at: Vec; inside: boolean } {
+  if (o.kind === 'circle') {
+    const n = norm({ x: p.x - o.x, y: p.y - o.y });
+    return { at: { x: o.x + (len(n) ? n.x : 1) * o.r, y: o.y + n.y * o.r }, inside: dist(p, o) < o.r };
+  }
+  const at = { x: Math.min(o.x + o.w, Math.max(o.x, p.x)), y: Math.min(o.y + o.h, Math.max(o.y, p.y)) };
+  const inside = p.x > o.x && p.x < o.x + o.w && p.y > o.y && p.y < o.y + o.h;
+  if (!inside) return { at, inside };
+  // Inside a rect: the nearest edge is the way out.
+  const edges = [
+    { d: p.x - o.x, at: { x: o.x, y: p.y } }, { d: o.x + o.w - p.x, at: { x: o.x + o.w, y: p.y } },
+    { d: p.y - o.y, at: { x: p.x, y: o.y } }, { d: o.y + o.h - p.y, at: { x: p.x, y: o.y + o.h } },
+  ];
+  return { at: edges.reduce((a, b) => (b.d < a.d ? b : a)).at, inside };
+}
+
+/** Signed gap between `p` and the obstacle's outline (negative = inside). */
+export function gap(o: Obstacle, p: Vec): number {
+  const c = closest(o, p);
+  return c.inside ? -dist(p, c.at) : dist(p, c.at);
+}
+
+/** Distance to the nearest wall or obstacle edge: how much room an animal has. */
+export const clearance = (p: Vec, obstacles: readonly Obstacle[]) =>
+  Math.min(wallDistance(p), ...obstacles.map((o) => gap(o, p) - BODY_RADIUS));
+
+/**
+ * Pushes a body of radius BODY_RADIUS out of an obstacle and removes the velocity going into it
+ * (it slides along the edge). Returns true if it was touching.
+ */
+export function pushOut(b: Vec & { vx: number; vy: number }, o: Obstacle, bounce: boolean): boolean {
+  const c = closest(o, b);
+  const d = dist(b, c.at);
+  if (!c.inside && d >= BODY_RADIUS) return false;
+  let n = norm({ x: b.x - c.at.x, y: b.y - c.at.y });
+  if (c.inside || !d) n = scaleV(n, -1); // from inside, the normal points the other way
+  if (!len(n)) n = { x: 0, y: -1 };
+  b.x = c.at.x + n.x * BODY_RADIUS;
+  b.y = c.at.y + n.y * BODY_RADIUS;
+  const into = b.vx * n.x + b.vy * n.y;
+  if (into < 0) {
+    const k = bounce ? 1.5 : 1; // animals bounce off a little, the guard just stops
+    b.vx -= n.x * into * k;
+    b.vy -= n.y * into * k;
+  }
+  return true;
+}
+const scaleV = (v: Vec, k: number): Vec => ({ x: v.x * k, y: v.y * k });
