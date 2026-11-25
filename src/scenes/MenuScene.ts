@@ -3,7 +3,7 @@ import { firebaseEnabled } from '../firebase/app';
 import { logout, onPlayer, type Player } from '../firebase/player';
 import { openAuth } from '../ui/authDialog';
 import { onControl } from '../ui/controls';
-import { COLORS, fit, textStyle } from './ui';
+import { COLORS, fit, soundButton, textStyle, toggleMute } from './ui';
 
 const HOW_TO = [
   'OPERACIÓN MIGUELETE',
@@ -42,6 +42,7 @@ export class MenuScene extends Phaser.Scene {
     // Title and items sit over the sky and the building; the dive in the illustration stays visible below.
     this.add.rectangle(width / 2, 362, 470, 300, 0x000000, 0.45).setStrokeStyle(3, 0xe8a33d, 0.6);
     fit(this.add.image(width / 2, 100, 'titulo'), 700, 140);
+    soundButton(this, width - 45, 45);
     this.add.text(width / 2, 188, 'OPERACIÓN MIGUELETE', textStyle(20, COLORS.accent)).setOrigin(0.5);
 
     this.items = [
@@ -83,6 +84,7 @@ export class MenuScene extends Phaser.Scene {
     kb.on('keydown-ENTER', () => this.activate(this.selected));
     kb.on('keydown-SPACE', () => this.activate(this.selected));
     kb.on('keydown-ESC', () => this.help && this.toggleHelp());
+    kb.on('keydown-M', () => toggleMute(this));
   }
 
   private select(i: number) {

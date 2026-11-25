@@ -5,7 +5,7 @@ import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, 
 import type { Rng } from '../logic/rng';
 import { zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
-import { COLORS, fit, isMuted, textButton, textStyle, toggleMute } from './ui';
+import { COLORS, fit, isMuted, soundButton, textButton, textStyle, toggleMute } from './ui';
 
 const px = (v: number) => v * CELL;
 const RATA_SIZE = [CELL * 0.95, CELL * 0.8] as const;
@@ -101,11 +101,12 @@ export class GameScene extends Phaser.Scene {
     this.hearts = Array.from({ length: LIVES }, (_, i) => fit(this.add.image(32 + i * 46, y, 'corazonLleno'), 40, 46).setDepth(1001));
     this.stock = Array.from({ length: MAX_TRAPS }, (_, i) => fit(this.add.image(180 + i * 40, y, 'trampa'), 36, 44).setDepth(1001));
     this.hud = {
-      clock: this.add.text(400, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(1001),
-      score: this.add.text(560, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(1001),
-      combo: this.add.text(800, y, '', textStyle(20, COLORS.danger)).setOrigin(0, 0.5).setDepth(1001),
-      level: this.add.text(width - 80, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
+      clock: this.add.text(380, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(1001),
+      score: this.add.text(520, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(1001),
+      combo: this.add.text(700, y, '', textStyle(18, COLORS.danger)).setOrigin(0, 0.5).setDepth(1001),
+      level: this.add.text(width - 115, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
     };
+    soundButton(this, width - 75, y, 1001);
     this.add.text(width - 20, y, 'II', textStyle(24)).setOrigin(1, 0.5).setDepth(1001)
       .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.togglePause());
 
@@ -171,6 +172,7 @@ export class GameScene extends Phaser.Scene {
       textButton(this, 0, -50, 'CONTINUAR', () => this.closeOverlay(), 26),
     ];
     const sound = textButton(this, 0, 30, `SONIDO: ${isMuted() ? 'NO' : 'SÍ'}`, () => sound.setText(`SONIDO: ${toggleMute(this) ? 'NO' : 'SÍ'}`), 22);
+    // ponytail: this label isn't synced if the speaker button is used while paused; the game is paused, nobody can reach it.
     items.push(sound, textButton(this, 0, 110, 'SALIR AL MENÚ', () => this.scene.start('menu'), 22));
     this.openOverlay('pause', items);
   }

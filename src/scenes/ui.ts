@@ -29,5 +29,18 @@ export function toggleMute(scene: Phaser.Scene) {
   muted = !muted;
   scene.sound.mute = muted;
   try { localStorage.setItem('muted', muted ? '1' : '0'); } catch { /* private mode */ }
+  scene.game.events.emit('mute', muted); // keeps every sound button in sync (M key, pause menu, buttons)
   return muted;
+}
+
+/** Speaker button (always on screen): one tap turns music and sounds off or on, and it is remembered. */
+export function soundButton(scene: Phaser.Scene, x: number, y: number, depth = 0) {
+  const icon = () => (muted ? '🔇' : '🔊');
+  scene.add.circle(x, y, 26, 0x000000, 0.6).setStrokeStyle(2, 0xe8a33d).setDepth(depth); // readable on any background
+  const b = scene.add.text(x, y, icon(), { fontSize: '28px' }).setOrigin(0.5).setDepth(depth)
+    .setInteractive({ useHandCursor: true }).on('pointerdown', () => toggleMute(scene));
+  const sync = () => b.setText(icon());
+  scene.game.events.on('mute', sync);
+  scene.events.once('shutdown', () => scene.game.events.off('mute', sync));
+  return b;
 }
