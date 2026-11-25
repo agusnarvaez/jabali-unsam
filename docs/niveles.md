@@ -1,0 +1,53 @@
+# Niveles: recorrido por el Campus Miguelete
+
+Plan de 18 niveles armado con el relevamiento de fotos (`art/referencias/`, fuera de git) y el plano oficial
+(`art/referencias/plano-campus-2022.pdf`, `edificios-nuevos-2023/MASTERPLAN-EDIFICIOS-SENALADOS.jpg`).
+Las fotos son sólo referencia para dibujar los fondos; no van dentro del juego.
+
+Estado: **hecho** = fondo y obstáculos integrados; **fotos** = hay referencias para pedir el fondo;
+**faltan fotos** = hace falta sacarlas o capturar Street View.
+
+## Acto 1: se metió por las vías
+
+| # | Lugar | Qué lo hace distinto | Mecánica propia | Estado |
+|---|---|---|---|---|
+| 1 | Patio del Tornavía | Anillo cerrado, foso de la tornamesa, gradas | El foso parte el patio en dos | hecho (fondo-1) |
+| 2 | Vías del Mitre y estación Miguelete | Franja de vías que cruza todo el nivel | **Tren**: cada tanto pasa por las vías; asusta a los animales y si te agarra te tira | fotos (`trenes-y-estacion/`) |
+| 3 | Vagones y restos ferroviarios | Vagones largos que cortan el espacio | **Escondites**: los animales se meten en los vagones y no se ven hasta que te acercás | faltan fotos |
+| 4 | Auditorio Tanque y MicroLab | Dos edificios redondos | Sirven para acorralar | hecho (fondo-2) |
+| 5 | Rectorado y explanada del mástil | Plaza abierta, casi sin obstáculos | Difícil acorralar: hay que usar trampas | fotos (`tour-unsam/21-22`, Commons) |
+| 6 | Parque de Esculturas y anfiteatro | Esculturas sueltas, gradas | Esculturas como obstáculos chicos | fotos (`parque-esculturas/`) |
+
+## Acto 2: el corazón del campus
+
+| # | Lugar | Qué lo hace distinto | Mecánica propia | Estado |
+|---|---|---|---|---|
+| 7 | Comedor Mensa | Deck con mesas, patio abierto | **Choripán**: carnada que atrae a los animales (pendiente del GDD) | hecho (fondo-3) |
+| 8 | La Carpa | Carpa ovalada en el medio | Se rodea en círculo | hecho (fondo-4) |
+| 9 | Edificio de Containers | Torres de containers, escaleras exteriores | Pasillos angostos | faltan fotos |
+| 10 | Laboratorios (Bioseguridad e IIB) | Dos edificios, tubos de gas | Embudos entre edificios | hecho (fondo-5) |
+| 11 | Nanoatelier y 3iA | Módulos chicos, canteros | Laberinto de módulos | fotos (`nanoatelier/`, `tour-unsam/23-24`) |
+| 12 | TDA y TICA | Torres altas, plaza seca | Plaza abierta con sombras | fotos (`edificios-nuevos-2023/`) |
+
+## Acto 3: hacia la salida
+
+| # | Lugar | Qué lo hace distinto | Mecánica propia | Estado |
+|---|---|---|---|---|
+| 13 | Aulario (naves A, 1, 2 y 3) | Naves paralelas con patios entre medio | Pasillos paralelos: se escapan por el de al lado | fotos viejas (`aulario-y-premios-2017/`), faltan actuales |
+| 14 | Ciencias Sociales y FAN | Edificio largo, senderos arbolados | Corredor largo | fotos (`tour-unsam/34`, `aulario-y-premios-2017/`) |
+| 15 | Edificio ITS y CEUNIM | Fachada de vidrio, borde de avenida | Esquinas marcadas | fotos (`edificio-its/`) |
+| 16 | Canchas: fútbol 5, hockey, beach vóley | Canchas abiertas, cercos, arena | **Terreno**: en el césped los animales corren más; la arena frena a todos | faltan fotos (se ven en el masterplan) |
+| 17 | Estacionamientos E1 a E5 | Filas de autos | Autos como obstáculos; alguno arranca y se mueve | faltan fotos |
+| 18 | Entrada de 25 de Mayo | Reja con dos portones hacia la avenida | Último embudo antes de que se escapen | hecho (fondo-6) |
+
+Epílogo posible: calle Francia y el mural del jabalí (falta foto del mural).
+
+## Mecánicas nuevas que piden estos niveles
+
+1. **Tren** (nivel 2): franja peligrosa que se activa cada N segundos con aviso. Unas 2 h.
+2. **Terreno** (nivel 16): zonas que cambian la velocidad (arena lenta, césped rápido). Unas 2 h.
+3. **Escondites** (nivel 3, también arbustos): animales invisibles adentro hasta que el guardia se acerca. Unas 2 h.
+4. **Choripán** (nivel 7): carnada que atrae a los animales cercanos. Unas 2 h.
+5. **Autos que se mueven** (nivel 17): obstáculos que cruzan el nivel. Unas 2 h.
+
+Los 6 fondos hechos cambian de número para seguir este orden (hoy son los niveles 1 a 6 en `src/story.ts`).
