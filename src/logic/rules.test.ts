@@ -385,16 +385,20 @@ describe('obstacles', () => {
 });
 
 describe('drawn zones', () => {
-  it('nobody starts inside an obstacle (levels 1 and 2)', () => {
-    for (let seed = 0; seed < 50; seed++) {
-      const s = newGame(seeded(seed));
-      if (seed % 2) { // jump to level 2 by tackling the only jabalí
-        Object.assign(s.guard, { x: s.enemies[0].x - 0.5, y: s.enemies[0].y, face: { x: 1, y: 0 } });
-        dive(s, seeded(seed), STEP);
-        expect(s.level).toBe(2);
+  it('nobody starts inside an obstacle (levels 1 to 6)', () => {
+    for (let level = 1; level <= 6; level++)
+      for (let seed = 0; seed < 25; seed++) {
+        const r = seeded(seed);
+        const s = newGame(r);
+        if (level > 1) { // finish level - 1 by tackling the only one left
+          s.level = level - 1;
+          s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x + 0.5, y: s.guard.y })];
+          Object.assign(s.guard, { face: { x: 1, y: 0 } });
+          dive(s, r, STEP);
+          expect(s.level).toBe(level);
+        }
+        expect(s.obstacles.length).toBeGreaterThan(0);
+        for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.2);
       }
-      expect(s.obstacles.length).toBeGreaterThan(0);
-      for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.2);
-    }
   });
 });

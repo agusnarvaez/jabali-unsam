@@ -3,7 +3,7 @@ import { isMuted, textStyle } from './ui';
 
 // Backgrounds and HUD come from the original TP (scripts/optimize-assets.mjs); characters from art/ (scripts/import-art.mjs).
 const IMAGES = [
-  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'corazonLleno', 'corazonVacio', 'rata', 'fondo-1', 'fondo-2', 'menu', 'guardia-dive', 'guardia-land',
+  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'corazonLleno', 'corazonVacio', 'rata', 'fondo-1', 'fondo-2', 'fondo-3', 'fondo-4', 'fondo-5', 'fondo-6', 'menu', 'guardia-dive', 'guardia-land',
   ...[0, 1, 2, 3, 4, 5].flatMap((i) => [`jabali-${i}`, `guardia-${i}`]), 'guardia-6',
 ];
 

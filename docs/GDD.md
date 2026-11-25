@@ -62,10 +62,10 @@ Prioridad de arriba hacia abajo.
    es un títere por partes (cuerpo, cabeza, 4 patas) que trota, baja la cabeza al embestir y la deja caer cansado.
    El guardia también es títere (cabeza, torso, 2 brazos, 2 piernas): camina braceando y se tambalea si lo embisten.
    Fondos en dibujito por zona (`art/fondo-N.png`, hechos con ChatGPT a partir de fotos libres del campus en Wikimedia
-   Commons), con obstáculos calcados en `src/story.ts` (tecla O en desarrollo para verlos). Hecho: nivel 1, patio del
-   Tornavía (anillo, foso de la tornamesa, gradas, árboles).
-   Pendiente: fondos 2 a 6 (Auditorio Tanque y MicroLab, Comedor Mensa, Carpa, laboratorios, 25 de Mayo y Francia),
-   rata por partes, fondos
+   Commons), con obstáculos calcados en `src/story.ts` (tecla O en desarrollo para verlos). Hechos los 6: patio del
+   Tornavía, Auditorio Tanque y MicroLab, Comedor Mensa, La Carpa, Laboratorios y la entrada de 25 de Mayo (la reja
+   con dos portones es el último embudo antes de la avenida). Desde el nivel 7 vuelve el fondo viejo con tinte.
+   Pendiente: rata por partes, fondos
    propios por zona (hoy es el Tornavías con tinte), música y sonidos propios o CC0.
 2. **Modo historia**: viñetas tipo cómic y jefe final en calle Francia.
 3. **Dinámicas**:
