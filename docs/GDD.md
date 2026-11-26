@@ -57,6 +57,9 @@ Hecho (v0.2):
 - Pausa con botón (para celular), menú de pausa con sonido y salir; partículas al atrapar.
 - Menú con la ilustración entera, INICIAR SESIÓN siempre a la vista y CONFIGURACIÓN: sonido, música y efectos por
   separado, pantalla completa y controles táctiles (se recuerdan en el navegador).
+- El juego queda en 5:4 (1125x900). En pantallas anchas, las bandas de los costados muestran polaroids con recuerdos
+  de la historia (`index.html`). Las fotos son `art/polaroid-N.png` (cuadradas, hechas con ChatGPT); mientras no
+  estén, hay recortes provisorios del menú y de los fondos.
 
 Pendiente, de arriba hacia abajo:
 
@@ -75,9 +78,8 @@ Prioridad de arriba hacia abajo.
 3. **Dinámicas**:
    - Personajes dibujados por partes (cabeza, cuerpo, patas) animados por código; reemplaza el bamboleo actual.
    - Joystick virtual en celular en vez del D-pad.
-   - Pantalla 3:2 (1350x900) en vez de 5:4: el tablero de 15x12 queda igual y centrado, y a los costados se ve el resto
-     de cada fondo, que ya está en el arte (1,5 celdas por lado que hoy se recortan). Así no hay bandas en pantallas
-     anchas y el menú ocupa todo. Toca GameScene: va después del PR de animación.
+   - Polaroids que cambien con la zona (la selfie de La Carpa mientras jugás en La Carpa). Necesita que GameScene avise
+     el cambio de zona: va después del PR de animación.
    - Choripán: carnada que atrae a los enemigos.
    - Jefe: "El Jabalí de Miguelete", con patrones de carga y varias vidas.
 4. **Social**: ranking semanal, desafío diario con la misma semilla para todos (el RNG con semilla ya está), etiqueta de

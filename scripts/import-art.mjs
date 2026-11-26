@@ -43,3 +43,8 @@ for (const key of ['tren-mitre', 'tecnotren', 'tornabus'])
 
 // Menu illustration, whole (3:2, not cropped): MenuScene fits it on the screen and fills the rest with a blurred copy.
 if (existsSync('art/menu.png')) await sharp('art/menu.png').resize({ height: 900 }).webp({ quality: 80 }).toFile(`${out}/menu.webp`);
+
+// Polaroids for the side bands (index.html): square photos of the story. Until there is an art/polaroid-N.png,
+// public/assets has placeholder crops of the menu and zone art.
+for (const f of readdirSync('art').filter((f) => /^polaroid-\d+\.png$/.test(f)))
+  await sharp(`art/${f}`).resize(480, 480, { fit: 'cover' }).webp({ quality: 80 }).toFile(`${out}/${f.replace('.png', '.webp')}`);
