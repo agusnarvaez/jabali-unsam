@@ -5,9 +5,10 @@ body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; 
 #game { flex: 1; min-height: 0; }
 canvas { display: block; }
 
-/* Touch controls: below the board in portrait, floating over it in landscape. Hidden with a mouse. */
+/* Touch controls: below the board in portrait, floating over it in landscape. Shown when body has .touch (ui.ts:
+   on by default on touch screens, CONFIGURACIÓN can force them on or off). */
 #controls { display: none; justify-content: space-between; align-items: center; padding: 8px 20px calc(8px + env(safe-area-inset-bottom)); }
-@media (pointer: coarse) { #controls { display: flex; } }
+body.touch #controls { display: flex; }
 @media (pointer: coarse) and (orientation: landscape) {
   #controls { position: fixed; inset: auto 0 0 0; pointer-events: none; opacity: .75; }
   #controls button { pointer-events: auto; }

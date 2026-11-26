@@ -5,7 +5,7 @@ import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, 
 import type { Rng } from '../logic/rng';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
-import { COLORS, fit, isMuted, soundButton, textButton, textStyle, toggleMute } from './ui';
+import { COLORS, fit, isMuted, musicTrack, sfx, soundButton, textButton, textStyle, toggleMute } from './ui';
 
 const px = (v: number) => v * CELL;
 const RATA_SIZE = [CELL * 0.95, CELL * 0.8] as const;
@@ -124,7 +124,7 @@ export class GameScene extends Phaser.Scene {
     this.add.text(width - 20, y, 'II', textStyle(24)).setOrigin(1, 0.5).setDepth(1001)
       .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.togglePause());
 
-    const music = this.sound.get('musica') ?? this.sound.add('musica', { loop: true, volume: 0.5 });
+    const music = musicTrack(this);
     if (!music.isPlaying) music.play();
 
     const kb = this.input.keyboard!;
@@ -228,13 +228,13 @@ export class GameScene extends Phaser.Scene {
   private handle(events: GameEvent[]) {
     for (const ev of events) {
       if (ev.type === 'catch') this.onCatch(ev.enemy.id, ev.points, ev.combo);
-      if (ev.type === 'trapPlaced') this.sound.play('grito', { volume: 0.2, rate: 1.8 });
-      if (ev.type === 'dive') this.sound.play('grito', { volume: 0.15, rate: 2.2 });
+      if (ev.type === 'trapPlaced') sfx(this, 'grito', { volume: 0.2, rate: 1.8 });
+      if (ev.type === 'dive') sfx(this, 'grito', { volume: 0.15, rate: 2.2 });
       if (ev.type === 'landed') for (let i = 0; i < 6; i++) this.dust(this.guard.sprite.x + (i - 3) * 8, this.guard.sprite.y);
       if (ev.type === 'windup') this.floatText(px(ev.enemy.x), px(ev.enemy.y) - 50, '!', COLORS.danger);
       if (ev.type === 'guardHit') {
         this.cameras.main.shake(200, 0.012);
-        this.sound.play('grito', { volume: 0.5, rate: 0.7 });
+        sfx(this, 'grito', { volume: 0.5, rate: 0.7 });
       }
       if (ev.type === 'powerUpTaken') this.floatText(this.guard.sprite.x, this.guard.sprite.y - 60, ev.kind === 'mate' ? '+15 s' : '+1 TRAMPA', COLORS.accent);
       if (ev.type === 'levelUp') this.onLevelUp();
@@ -245,7 +245,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (ev.type === 'runOver') {
         this.cameras.main.shake(250, 0.015);
-        this.sound.play('grito', { volume: 0.5, rate: 0.6 });
+        sfx(this, 'grito', { volume: 0.5, rate: 0.6 });
         this.floatText(this.guard.sprite.x, this.guard.sprite.y - 70, '¡PIIIII!', COLORS.danger);
       }
       if (ev.type === 'lifeLost') {
@@ -263,7 +263,7 @@ export class GameScene extends Phaser.Scene {
     if (!a) return;
     this.actors.delete(id);
     a.shadow.destroy();
-    this.sound.play('grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15 });
+    sfx(this, 'grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15 });
     this.burst(a.sprite.x, a.sprite.y);
     this.floatText(a.sprite.x, a.sprite.y - 30, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
     this.tweens.add({ targets: a.sprite, scale: 0, angle: 360, duration: 300, ease: 'Back.easeIn', onComplete: () => a.sprite.destroy() });
@@ -300,7 +300,7 @@ export class GameScene extends Phaser.Scene {
 
   private onGameOver() {
     this.sound.stopByKey('musica');
-    this.sound.play('wilhelm');
+    sfx(this, 'wilhelm');
     this.banner('GAME OVER', COLORS.danger);
     this.time.delayedCall(1800, () => this.scene.start('gameover', { score: this.s.score, level: this.s.level }));
   }

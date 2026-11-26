@@ -35,7 +35,7 @@ $env:VITE_USE_EMULATORS = '1'; npm run dev
 |---|---|
 | `npm test` | Reglas del juego (`src/logic`): movimiento, trampas, puntos, reloj, vidas, niveles |
 | `npm run test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso |
-| `npm run test:e2e` | Playwright: carga, menú, jugar, mover y poner trampa en desktop y en un Pixel 7 |
+| `npm run test:e2e` | Playwright: carga, menú, jugar, mover, poner trampa y CONFIGURACIÓN en desktop y en un Pixel 7 |
 | `npm run prepush` | typecheck + lint + tests (lo usa el hook de pre-push) |
 
 ## Estructura
