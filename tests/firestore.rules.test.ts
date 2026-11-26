@@ -72,3 +72,27 @@ describe('scores', () => {
     await assertFails(setDoc(doc(db, 'scores', 'ana'), score(120, 4))); // too soon
   });
 });
+
+describe('contributors', () => {
+  const request = (github: string) => ({ github, createdAt: serverTimestamp() });
+
+  it('a player can ask for access, read it back and fix the username', async () => {
+    const db = as('ana');
+    await assertSucceeds(setDoc(doc(db, 'contributors', 'ana'), request('ana-dev')));
+    await assertSucceeds(getDoc(doc(db, 'contributors', 'ana')));
+    await assertSucceeds(setDoc(doc(db, 'contributors', 'ana'), request('AnaDev2')));
+  });
+  it('nobody else reads or writes the request', async () => {
+    await setDoc(doc(as('ana'), 'contributors', 'ana'), request('ana-dev'));
+    await assertFails(getDoc(doc(as('bob'), 'contributors', 'ana')));
+    await assertFails(getDoc(doc(guest(), 'contributors', 'ana')));
+    await assertFails(setDoc(doc(as('bob'), 'contributors', 'ana'), request('bob')));
+    await assertFails(setDoc(doc(guest(), 'contributors', 'x'), request('x')));
+  });
+  it('rejects invalid GitHub usernames and extra fields', async () => {
+    const db = as('ana');
+    for (const bad of ['', '-ana', 'ana-', 'a--b', 'con espacio', 'ana_dev', 'a'.repeat(40)])
+      await assertFails(setDoc(doc(db, 'contributors', 'ana'), request(bad)));
+    await assertFails(setDoc(doc(db, 'contributors', 'ana'), { ...request('ana'), invited: true }));
+  });
+});

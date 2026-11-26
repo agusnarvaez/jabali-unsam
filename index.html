@@ -54,6 +54,23 @@
       </form>
     </dialog>
 
+    <dialog id="contribute">
+      <form method="dialog" id="contribute-form">
+        <h2>Colaborá</h2>
+        <p>El código del juego está en GitHub. Si querés sumar niveles, arte o código, dejá tu usuario de GitHub y te
+          mandamos una invitación al repo.</p>
+        <label>Usuario de GitHub
+          <input name="github" maxlength="60" autocomplete="username" autocapitalize="off" spellcheck="false" required />
+        </label>
+        <button type="submit" id="contribute-send" class="primary">Pedir acceso</button>
+        <p id="contribute-msg" role="status"></p>
+        <p class="hint">Cuando aceptes la invitación, arrancá por
+          <a href="https://github.com/agusnarvaez/jabali-unsam/blob/dev/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a>:
+          ahí está cómo se trabaja.</p>
+        <button type="button" id="contribute-close" class="link">Cerrar</button>
+      </form>
+    </dialog>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

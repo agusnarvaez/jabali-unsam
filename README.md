@@ -34,7 +34,7 @@ $env:VITE_USE_EMULATORS = '1'; npm run dev
 | Comando | Qué cubre |
 |---|---|
 | `npm test` | Reglas del juego (`src/logic`): movimiento, trampas, puntos, reloj, vidas, niveles |
-| `npm run test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa |
+| `npm run test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso |
 | `npm run test:e2e` | Playwright: carga, menú, jugar, mover y poner trampa en desktop y en un Pixel 7 |
 | `npm run prepush` | typecheck + lint + tests (lo usa el hook de pre-push) |
 
@@ -42,11 +42,23 @@ $env:VITE_USE_EMULATORS = '1'; npm run dev
 
 - `src/logic/`: reglas puras, sin Phaser, con RNG con semilla. Es lo que se testea.
 - `src/scenes/`: Phaser sólo dibuja el estado y le pasa los inputs a `logic`.
-- `src/ui/`: controles táctiles (DOM) y el diálogo de login.
+- `src/ui/`: controles táctiles (DOM) y los diálogos de login y de COLABORAR.
 - `src/firebase/`: auth, apodos y ranking.
 - `src/config.ts`: todos los números del juego (tiempo, puntos, vidas, velocidad).
 - `scripts/optimize-assets.mjs`: pasa los assets del TP original a WebP (1,2 MB a 140 KB) y genera los íconos.
 - `docs/GDD.md`: historia, reglas y lo que viene.
+
+## Colaborar
+
+Cómo sumarse y cómo se trabaja (ramas desde `dev`, PR a `dev`, checks): [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Los pedidos del botón COLABORAR quedan en Firestore (`contributors`). Para verlos e invitar al repo (con `gh` y
+`gcloud` logueados como dueño):
+
+```powershell
+node scripts/contributors.mjs
+node scripts/contributors.mjs usuario-de-github
+```
 
 ## Publicarlo (una sola vez)
 

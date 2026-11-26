@@ -1,0 +1,69 @@
+# Cómo colaborar
+
+Jabalí UNSAM es un juego hecho por y para la comunidad de la UNSAM. Si querés sumar niveles, arte, sonido o código,
+bienvenido.
+
+## 1. Pedí acceso
+
+El repo es privado por ahora. En el menú del juego tocá **COLABORAR**, ingresá con tu cuenta y dejá tu usuario de
+GitHub. Cuando te invitemos te llega un mail de GitHub: aceptalo y ya podés clonar el repo.
+
+## 2. Prepará tu compu
+
+Necesitás Git y Node 24. Java 21 y `firebase-tools` sólo si vas a tocar las reglas de Firestore.
+
+```powershell
+git clone https://github.com/agusnarvaez/jabali-unsam.git
+cd jabali-unsam
+git switch dev
+npm install
+npm run dev
+```
+
+Sin `.env` el juego corre en modo invitado (sin login ni ranking). Para probar login y ranking en tu compu usá los
+emuladores (ver el README).
+
+## 3. Trabajá en una rama que salga de dev
+
+`main` es lo que está publicado y `dev` es donde se junta lo nuevo. Nadie pushea directo a ninguna de las dos: todo
+entra por pull request.
+
+```powershell
+git switch dev
+git pull
+git switch -c feat/nivel-biblioteca
+```
+
+Nombres de rama: `feat/…` para algo nuevo, `fix/…` para arreglos, `docs/…` para documentación, `art/…` para arte.
+Los commits van cortos y en el estilo del repo (`feat: …`, `fix: …`, `docs: …`).
+
+## 4. Antes de pushear
+
+| Comando | Cuándo |
+|---|---|
+| `npm run prepush` | Siempre: typecheck, lint y tests (lo mismo que corre el CI) |
+| `npm run test:rules` | Si tocaste `firestore.rules` (necesita Java 21 y `firebase-tools`) |
+| `npm run test:e2e` | Si tocaste escenas, menús o controles |
+
+`npm install` deja activos los hooks de git del repo, que corren estos checks solos antes de cada commit y push.
+Si algo falla, se arregla: no uses `--no-verify`.
+
+## 5. Abrí el pull request a dev
+
+```powershell
+git push -u origin feat/nivel-biblioteca
+```
+
+En GitHub abrí el PR con base **dev** (no `main`). El CI (job `checks`) tiene que pasar; después lo revisamos y lo
+mergeamos. `main` se actualiza sólo con un PR desde `dev` cuando hay una versión lista para publicar: cada cambio en
+`main` sale al aire. Un PR de otra rama a `main` falla en el CI a propósito.
+
+## Qué tener en cuenta
+
+- Las reglas del juego viven en `src/logic/`, sin Phaser y con tests. Las escenas de `src/scenes/` sólo dibujan el
+  estado y pasan los inputs. Más detalle en la sección "Estructura" del README.
+- Los números del juego (tiempo, puntos, vidas, velocidad) están en `src/config.ts`.
+- Los textos del juego van en castellano rioplatense.
+- Arte y sonido: propios o con licencia libre (CC0). Nada bajado de internet sin saber su licencia.
+- Ideas y niveles pendientes: `docs/GDD.md` y `docs/niveles.md`.
+- Nada de claves ni secretos en el repo: el `.env` no se commitea.
