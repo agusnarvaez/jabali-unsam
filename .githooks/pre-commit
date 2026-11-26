@@ -3,7 +3,7 @@
 here=$(dirname "$0")
 [ -d node_modules ] || { echo "pre-commit: falta node_modules, corré npm install"; exit 1; }
 echo "pre-commit:"
-"$here/run-step" "tipos" npm run -s typecheck &&
-"$here/run-step" "lint" npm run -s lint &&
-"$here/run-step" "tests del juego" npm test --silent &&
-"$here/run-step" "documentación" npm run -s check:docs
+"$here/run-step" "tipos" typecheck &&
+"$here/run-step" "lint" lint &&
+"$here/run-step" "tests del juego" test &&
+"$here/run-step" "documentación" check:docs
