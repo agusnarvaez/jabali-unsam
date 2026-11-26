@@ -6,7 +6,9 @@
 import { execFileSync, execSync } from 'node:child_process';
 
 const REPO = 'agusnarvaez/jabali-unsam';
-const PERMISSION = 'push'; // write: they can push their own branches; main and dev only change through PRs
+// triage, not push: with write access anyone could push a branch with a new workflow and read the repo secrets
+// (FIREBASE_SERVICE_ACCOUNT). Contributors work from a fork, and PRs from forks don't get secrets.
+const PERMISSION = 'triage';
 const GITHUB_RE = /^(?=.{1,39}$)[A-Za-z0-9]+(-[A-Za-z0-9]+)*$/; // same as src/firebase/contributors.ts
 
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' }).trim();
