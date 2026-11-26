@@ -118,6 +118,28 @@ const ITS: Obstacle[] = [
   tree(1.67, 10.87, 0.45), tree(4.64, 10.87, 0.45), tree(7.67, 10.87, 0.45), tree(10.73, 10.87, 0.45), tree(13.3, 10.87, 0.45), // sidewalk trees
 ];
 
+const TDA: Obstacle[] = [
+  rect(0, 1.0, 4.2, 2.0), rect(10.8, 1.0, 4.2, 2.0), // trees between the plaza and the tracks
+  rect(4.24, 1.6, 2.83, 3.6), rect(7.9, 1.25, 2.87, 3.95), // TICA and TDA (the gap between them is passable)
+  rect(0, 3.25, 1.8, 1.65), rect(13.2, 3.25, 1.8, 1.65), rect(0, 6.7, 0.5, 2.7), rect(14.5, 6.7, 0.5, 2.7), // planters
+  rect(2.85, 4.75, 0.9, 0.3), rect(11.2, 4.75, 0.9, 0.3), rect(0, 5.6, 1.47, 0.65), rect(13.53, 5.6, 1.47, 0.65), // bollards, ramps
+  rect(2.4, 5.85, 1.65, 0.4), rect(10.95, 5.85, 1.65, 0.4), rect(2.85, 10.05, 1.7, 0.4), rect(10.45, 10.05, 1.7, 0.4), // benches
+  tree(3.09, 8.7, 0.4), tree(4.83, 8.7, 0.4), tree(6.6, 8.7, 0.4), tree(8.33, 8.7, 0.4), tree(10.04, 8.7, 0.4), tree(11.8, 8.7, 0.4),
+  rect(4.83, 10.75, 5.28, 0.85), tree(0.47, 11.1, 0.6), tree(14.4, 11.1, 0.6), // long planter, corner bushes
+  lamp(2.47, 4.25), lamp(12.5, 4.25), lamp(1.1, 8.3), lamp(13.87, 8.3), lamp(2.1, 10.7), lamp(12.87, 10.7),
+];
+const SOCIALES: Obstacle[] = [
+  rect(0, 1.5, 2.15, 4.8), rect(1.67, 4.4, 2.2, 1.0), // Ciencias Sociales and its ramp
+  rect(12.0, 1.5, 3.0, 2.5), rect(12.5, 4.0, 2.5, 1.0), rect(14.1, 5.0, 0.9, 1.25), rect(11.05, 4.4, 1.95, 1.0), // FAN and its ramp
+  rect(2.9, 1.0, 8.3, 1.9), tree(2.53, 2.2, 0.45), tree(11.53, 2.2), // tree bed at the top
+  rect(4.4, 4.6, 1.36, 0.87), rect(9.13, 4.6, 1.34, 0.87), rect(2.9, 9.6, 1.53, 1.07), rect(10.5, 9.6, 1.57, 1.07), // palm planters
+  rect(2.0, 5.7, 2.7, 0.35), rect(10.2, 5.7, 2.8, 0.35), // bollards
+  tree(0.6, 7.85, 0.4), tree(3.44, 7.85, 0.4), tree(5.87, 7.85, 0.4), tree(8.93, 7.85, 0.4), tree(11.57, 7.85, 0.4), tree(14.4, 7.85, 0.4),
+  rect(0, 8.9, 2.0, 0.4), rect(12.96, 8.9, 2.04, 0.4), rect(5.17, 10.75, 1.85, 0.4), rect(7.87, 10.75, 1.9, 0.4), // benches
+  rect(0, 9.85, 2.1, 1.4), rect(12.85, 9.85, 2.15, 1.4), // corner beds
+  lamp(6.33, 5.0), lamp(8.6, 5.0), lamp(5.27, 10.0), lamp(9.8, 10.0),
+];
+
 /** The walk across the campus (see docs/niveles.md); zones without a drawing yet are left out. */
 const ZONES: Zone[] = [
   { name: 'Tornavía', background: 'fondo-1', obstacles: TORNAVIA, tint: 0xffffff, intro: 'Junio de 2018. Un jabalí cruzó el arroyo y apareció en el patio del Tornavía. Encerralo sin lastimarlo antes de que termine tu turno.' },
@@ -129,7 +151,9 @@ const ZONES: Zone[] = [
   { name: 'La Carpa', background: 'fondo-4', obstacles: CARPA, tint: 0xffffff, intro: 'Dan vueltas alrededor de la Carpa. Acorralados contra una pared embisten: esquivalos y tacleálos cuando se cansan.' },
   { name: 'Laboratorios', background: 'fondo-5', obstacles: LABS, tint: 0xffffff, intro: 'Corren entre Bioseguridad y el IIB. Los pasillos entre edificios son buenos embudos.' },
   { name: '3iA y Nanoatelier', background: 'fondo-3ia', obstacles: TRES_IA, tint: 0xffffff, intro: 'Se metieron entre los módulos de investigación. Cuidado con los pasillos angostos.' },
+  { name: 'TDA y TICA', background: 'fondo-tda', obstacles: TDA, tint: 0xffffff, intro: 'Corren por la plaza seca entre la TDA y la TICA. Hay un pasillo angosto entre las dos torres: usalo para cortarles el paso.' },
   { name: 'Aulario', background: 'fondo-aulario', obstacles: AULARIO, tint: 0xffffff, intro: 'Corren por los pasillos entre las naves del Aulario: si entrás por uno, se escapan por el de al lado.' },
+  { name: 'Ciencias Sociales', background: 'fondo-sociales', obstacles: SOCIALES, tint: 0xffffff, intro: 'Llegaron a Ciencias Sociales. La fila de árboles parte la plaza en dos: rodeala o metete entre los troncos.' },
   { name: 'Edificio ITS', background: 'fondo-its', obstacles: ITS, tint: 0xffffff, intro: 'Ya ven la avenida desde el ITS. Que no lleguen a la vereda.' },
   { name: '25 de Mayo', background: 'fondo-6', obstacles: ENTRADA, tint: 0xffffff, intro: 'Están llegando a la entrada de 25 de Mayo. Si cruzan la reja, se van a la avenida: atrapalos antes.' },
 ];

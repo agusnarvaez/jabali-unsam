@@ -386,7 +386,7 @@ describe('obstacles', () => {
 
 describe('drawn zones', () => {
   it('nobody starts inside an obstacle (every drawn zone, plus the first extra-time loop)', () => {
-    for (let level = 1; level <= 13; level++)
+    for (let level = 1; level <= 15; level++)
       for (let seed = 0; seed < 25; seed++) {
         const r = seeded(seed);
         const s = newGame(r);

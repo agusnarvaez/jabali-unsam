@@ -27,14 +27,14 @@ Estado: **hecho** = fondo y obstáculos integrados; **fotos** = hay referencias 
 | 9 | Edificio de Containers | Torres de containers, escaleras exteriores | Pasillos angostos | faltan fotos |
 | 10 | Laboratorios (Bioseguridad e IIB) | Dos edificios, tubos de gas | Embudos entre edificios | hecho (fondo-5) |
 | 11 | Nanoatelier y 3iA | Módulos chicos, canteros | Laberinto de módulos | hecho (fondo-3ia) |
-| 12 | TDA y TICA | Torres altas, plaza seca | Plaza abierta con sombras | fotos (`edificios-nuevos-2023/`) |
+| 12 | TDA y TICA | Torres altas, plaza seca | Plaza abierta con sombras | hecho (fondo-tda) |
 
 ## Acto 3: hacia la salida
 
 | # | Lugar | Qué lo hace distinto | Mecánica propia | Estado |
 |---|---|---|---|---|
 | 13 | Aulario (naves A, 1, 2 y 3) | Naves paralelas con patios entre medio | Pasillos paralelos: se escapan por el de al lado | hecho (fondo-aulario) |
-| 14 | Ciencias Sociales y FAN | Edificio largo, senderos arbolados | Corredor largo | fotos (`tour-unsam/34`, `aulario-y-premios-2017/`) |
+| 14 | Ciencias Sociales y FAN | Edificio largo, senderos arbolados | Corredor largo | hecho (fondo-sociales) |
 | 15 | Edificio ITS y CEUNIM | Fachada de vidrio, borde de avenida | Esquinas marcadas | hecho (fondo-its) |
 | 16 | Canchas: fútbol 5, hockey, beach vóley | Canchas abiertas, cercos, arena | **Terreno**: en el césped los animales corren más; la arena frena a todos | faltan fotos (se ven en el masterplan) |
 | 17 | Estacionamientos E1 a E5 | Filas de autos | Autos como obstáculos; alguno arranca y se mueve | faltan fotos |
@@ -50,4 +50,4 @@ Epílogo posible: calle Francia y el mural del jabalí (falta foto del mural).
 4. **Choripán** (nivel 7): carnada que atrae a los animales cercanos. Unas 2 h.
 5. **Autos que se mueven** (nivel 17): obstáculos que cruzan el nivel. Unas 2 h.
 
-En el juego (`src/story.ts`) los niveles siguen este orden salteando los que todavía no tienen fondo: hoy son 12 (Tornavía, Vías, Tanque, Rectorado, Esculturas, Mensa, Carpa, Laboratorios, 3iA, Aulario, ITS, 25 de Mayo). Después del 12 se repite el recorrido de noche ("Horas extra"), y el 20 sigue siendo Mordor.
+En el juego (`src/story.ts`) los niveles siguen este orden salteando los que todavía no tienen fondo: hoy son 14 (Tornavía, Vías, Tanque, Rectorado, Esculturas, Mensa, Carpa, Laboratorios, 3iA, TDA, Aulario, Ciencias Sociales, ITS, 25 de Mayo). Después del 14 se repite el recorrido de noche ("Horas extra"), y el 20 sigue siendo Mordor.
