@@ -26,10 +26,8 @@ rmSync(tmp, { recursive: true });
 
 // Zone backgrounds (3:2 from ChatGPT): centre-cropped to the 1125x900 board. Obstacles in story.ts are traced
 // on this crop, so keep the crop rule if you change it (x_cell = x_src * 0.01172 - 1.5, y_cell = y_src * 0.01172).
-for (let n = 1; n <= 6; n++) {
-  if (existsSync(`art/fondo-${n}.png`))
-    await sharp(`art/fondo-${n}.png`).resize(1125, 900, { fit: 'cover' }).webp({ quality: 80 }).toFile(`${out}/fondo-${n}.webp`);
-}
+for (const f of readdirSync('art').filter((f) => /^fondo-[\w-]+\.png$/.test(f)))
+  await sharp(`art/${f}`).resize(1125, 900, { fit: 'cover' }).webp({ quality: 80 }).toFile(`${out}/${f.replace('.png', '.webp')}`);
 
 // Guard extras: an empty-handed near arm (replaces the one holding a net) and two whole-body poses for the tackle.
 // ponytail: pose regions are the boxes cut-parts.mjs finds in art/guardia-tacle.png (dive + flying cap, lying + cap);

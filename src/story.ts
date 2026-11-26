@@ -1,4 +1,4 @@
-// Operación Miguelete: one campus zone per level, then "horas extra" on loop.
+// Operación Miguelete: one campus zone per level, in the order you would walk the campus, then "horas extra" on loop.
 // Fiction inspired by the boar that crossed Campus Miguelete on 14/6/2018. No real people.
 import { MORDOR_LEVEL } from './config';
 import type { Obstacle } from './logic/board';
@@ -68,32 +68,81 @@ const ENTRADA: Obstacle[] = [
   rect(2.55, 9.85, 0.9, 0.5), rect(13.2, 9.85, 0.95, 0.5), tree(0.27, 10.6, 0.2), // sidewalk trees, traffic light
 ];
 
-/** Zones with their own drawing; the rest still use the TP background with a tint. */
-const ART: Record<number, Pick<Zone, 'background' | 'obstacles'>> = {
-  1: { background: 'fondo-1', obstacles: TORNAVIA },
-  2: { background: 'fondo-2', obstacles: TANQUES },
-  3: { background: 'fondo-3', obstacles: COMEDOR },
-  4: { background: 'fondo-4', obstacles: CARPA },
-  5: { background: 'fondo-5', obstacles: LABS },
-  6: { background: 'fondo-6', obstacles: ENTRADA },
-};
+const VIAS: Obstacle[] = [
+  rect(0, 0, 15, 5.95), // trees and grass behind the station fence: off limits
+  rect(0, 5.9, 2.4, 1.45), rect(4.5, 5.9, 5.1, 1.45), rect(12.75, 5.9, 2.25, 1.45), // platform shelters with benches
+  lamp(3.55, 7.2), lamp(11.45, 7.2), lamp(9.67, 7.1), rect(12.05, 6.9, 0.95, 0.5), // lamps, bin, bike rack
+];
+const RECTORADO: Obstacle[] = [
+  rect(2.1, 0, 10.65, 4.4), // Rectorado with its columns
+  tree(7.5, 8.6, 0.7), // flagpole base
+  tree(1.04, 5.9, 0.35), tree(0.73, 9.0, 0.35), tree(13.9, 5.9, 0.35), tree(14.2, 9.0, 0.35),
+];
+const ESCULTURAS: Obstacle[] = [
+  rect(0, 0.5, 4.9, 2.0), rect(0, 2.5, 1.0, 1.7), // amphitheatre steps (its stage is walkable)
+  tree(5.7, 0.8, 0.8), tree(7.9, 0.5, 0.6), tree(5.0, 2.3), // trees, bushes
+  rect(8.85, 4.2, 1.8, 0.9), // blue mosaic totem
+  rect(12.4, 3.4, 2.5, 1.3), // wire curtain
+  rect(2.2, 6.3, 2.7, 1.2), // disc with a hole
+  rect(1.8, 9.65, 1.0, 0.95), // loops
+  rect(11.7, 8.6, 3.0, 1.5), // ring with triangles
+  tree(7.04, 5.5, 0.4), tree(8.67, 6.2, 0.4), tree(6.24, 7.2, 0.4), tree(7.93, 7.6, 0.4), tree(9.27, 8.1, 0.4), // steel letters
+  rect(6.5, 10.0, 1.3, 0.5), tree(6.2, 11.3, 0.3), tree(8.7, 11.2, 0.6), tree(9.3, 11.4), // bench, cube, bushes
+  tree(0.5, 11.1, 0.7), tree(14.5, 10.8, 0.7),
+  lamp(6.27, 3.7), lamp(0.3, 5.9), lamp(6.2, 9.0), lamp(11.64, 11.2),
+];
+const TRES_IA: Obstacle[] = [
+  rect(0, 0, 2.0, 7.0), tree(1.47, 7.5, 0.2), rect(1.9, 0, 6.7, 6.7), // 3iA tower, its pillar, the main building
+  rect(3.45, 6.9, 5.1, 1.0), tree(9.13, 5.73), // planter with bike racks, tree
+  rect(11.9, 0.9, 3.1, 2.7), rect(11.75, 3.55, 3.25, 0.5), // lab module top right + its planter
+  rect(12.3, 4.5, 2.7, 2.9), rect(10.9, 4.6, 1.4, 3.9), rect(12.3, 7.4, 2.7, 1.05), // lab module right + planters
+  rect(7.1, 8.25, 4.15, 2.85), // lab module bottom
+  tree(5.9, 10.3, 0.7), tree(3.87, 10.3, 0.25), tree(6.7, 8.7), tree(14.7, 10.1, 0.6), tree(0.33, 10.9, 0.6), tree(10.8, 0.4, 0.8),
+  lamp(10.4, 3.6), lamp(4.67, 10.3), lamp(12.24, 8.1),
+];
+const AULARIO: Obstacle[] = [
+  rect(0, 0, 2.95, 6.6), rect(4.0, 0, 3.07, 6.6), rect(8.65, 0, 3.1, 6.6), rect(12.7, 0, 2.3, 6.6), // the four naves
+  // the passages between naves stay open: trees there count only by their trunk
+  tree(3.53, 3.27, 0.2), lamp(2.87, 4.7), rect(3.5, 5.05, 0.4, 0.6), tree(3.2, 6.0, 0.3),
+  tree(8.0, 3.07, 0.2), lamp(7.33, 4.73), lamp(7.6, 1.6), rect(7.6, 5.85, 0.75, 0.35), rect(7.6, 1.5, 0.7, 0.3), tree(8.0, 4.9, 0.3),
+  tree(12.27, 2.8, 0.2), lamp(11.93, 1.45), rect(12.0, 5.3, 0.4, 0.6), tree(12.13, 4.8, 0.3),
+  lamp(2.67, 8.85), lamp(11.93, 8.8), lamp(3.44, 11.2), lamp(12.9, 11.3), tree(3.1, 8.4, 0.25), // lamps, bin
+  rect(0.4, 8.15, 1.35, 0.4), rect(1.25, 9.35, 1.1, 0.5), rect(9.35, 8.75, 1.0, 0.5), rect(6.55, 10.95, 1.65, 0.45), rect(13.95, 10.05, 1.0, 0.5), // benches
+  tree(6.95, 9.6, 0.7), tree(6.07, 9.93, 0.4), tree(8.73, 10.0), tree(9.53, 10.4, 0.4), tree(14.53, 8.0, 0.6), tree(14.0, 9.27, 0.4),
+];
+const ITS: Obstacle[] = [
+  rect(6.8, 1.65, 7.75, 3.55), rect(7.85, 5.2, 7.15, 1.5), rect(5.85, 2.8, 2.0, 3.7), // ITS, its ground floor, the stairs
+  tree(10.07, 6.9, 0.45), tree(14.7, 2.1), tree(5.2, 2.47, 0.6), tree(6.27, 2.27), // trees, bushes
+  rect(0, 2.0, 2.75, 1.0), rect(0, 4.4, 1.85, 1.4), rect(0, 6.1, 1.0, 2.5), tree(0.33, 9.2, 0.4), // planters, parked cars
+  lamp(1.13, 3.73), lamp(4.5, 5.73), lamp(8.17, 8.2), lamp(2.37, 9.6), lamp(14.67, 9.6),
+  tree(1.67, 10.87, 0.45), tree(4.64, 10.87, 0.45), tree(7.67, 10.87, 0.45), tree(10.73, 10.87, 0.45), tree(13.3, 10.87, 0.45), // sidewalk trees
+];
 
-const ZONES: Omit<Zone, 'background' | 'obstacles'>[] = [
-  { name: 'Tornavía', tint: 0xffffff, intro: 'Junio de 2018. Un jabalí cruzó el arroyo y apareció en el patio del Tornavía. Encerralo sin lastimarlo antes de que termine tu turno.' },
-  { name: 'Auditorio Tanque', tint: 0xffffff, intro: 'Se escaparon hacia el Tanque y el MicroLab. Ahora son dos, y los edificios redondos son buenos para acorralarlos.' },
-  { name: 'Comedor Mensa', tint: 0xffe2c4, intro: 'Olieron el choripán de la Mensa y vinieron con amigas: aparecieron las ratas, que pican en velocidad.' },
-  { name: 'La Carpa', tint: 0xe8dcc0, intro: 'Se metieron alrededor de la Carpa. Escapan si te acercás: dejá trampas en los caminos y empujalos hacia ellas.' },
-  { name: 'Laboratorios', tint: 0xc8c8d0, intro: 'Corren entre los laboratorios. Un mate te da tiempo extra; una credencial, otra trampa.' },
-  { name: '25 de Mayo', tint: 0xffc8c8, intro: 'Están llegando a la entrada de 25 de Mayo. Si cruzan la reja, se van a la avenida: atrapalos antes. Seguidos, el combo multiplica.' },
+/** The walk across the campus (see docs/niveles.md); zones without a drawing yet are left out. */
+const ZONES: Zone[] = [
+  { name: 'Tornavía', background: 'fondo-1', obstacles: TORNAVIA, tint: 0xffffff, intro: 'Junio de 2018. Un jabalí cruzó el arroyo y apareció en el patio del Tornavía. Encerralo sin lastimarlo antes de que termine tu turno.' },
+  { name: 'Vías del Mitre', background: 'fondo-vias', obstacles: VIAS, tint: 0xffffff, intro: 'Se escapó por el andén de la estación Miguelete. Ahora son dos, y no hay muchos lugares para acorralarlos.' },
+  { name: 'Auditorio Tanque', background: 'fondo-2', obstacles: TANQUES, tint: 0xffffff, intro: 'Se metieron entre el Tanque y el MicroLab, y aparecieron las ratas, que pican en velocidad.' },
+  { name: 'Rectorado', background: 'fondo-rectorado', obstacles: RECTORADO, tint: 0xffffff, intro: 'Están en la explanada del Rectorado, abierta y sin rincones. Usá las trampas: dejalas en el camino y empujalos hacia ellas.' },
+  { name: 'Parque de Esculturas', background: 'fondo-esculturas', obstacles: ESCULTURAS, tint: 0xffffff, intro: 'Se esconden entre las esculturas del campus. Un mate te da tiempo extra; una credencial, otra trampa.' },
+  { name: 'Comedor Mensa', background: 'fondo-3', obstacles: COMEDOR, tint: 0xffffff, intro: 'Olieron el choripán de la Mensa. Si atrapás varios seguidos, el combo multiplica los puntos.' },
+  { name: 'La Carpa', background: 'fondo-4', obstacles: CARPA, tint: 0xffffff, intro: 'Dan vueltas alrededor de la Carpa. Acorralados contra una pared embisten: esquivalos y tacleálos cuando se cansan.' },
+  { name: 'Laboratorios', background: 'fondo-5', obstacles: LABS, tint: 0xffffff, intro: 'Corren entre Bioseguridad y el IIB. Los pasillos entre edificios son buenos embudos.' },
+  { name: '3iA y Nanoatelier', background: 'fondo-3ia', obstacles: TRES_IA, tint: 0xffffff, intro: 'Se metieron entre los módulos de investigación. Cuidado con los pasillos angostos.' },
+  { name: 'Aulario', background: 'fondo-aulario', obstacles: AULARIO, tint: 0xffffff, intro: 'Corren por los pasillos entre las naves del Aulario: si entrás por uno, se escapan por el de al lado.' },
+  { name: 'Edificio ITS', background: 'fondo-its', obstacles: ITS, tint: 0xffffff, intro: 'Ya ven la avenida desde el ITS. Que no lleguen a la vereda.' },
+  { name: '25 de Mayo', background: 'fondo-6', obstacles: ENTRADA, tint: 0xffffff, intro: 'Están llegando a la entrada de 25 de Mayo. Si cruzan la reja, se van a la avenida: atrapalos antes.' },
 ];
 
 export function zoneFor(level: number): Zone {
   if (level >= MORDOR_LEVEL)
     return { name: 'Mordor', tint: 0xffffff, background: 'mordor', obstacles: [], intro: 'Nadie sabe cómo llegaste acá. Los jabalíes, tampoco.' };
   const z = ZONES[level - 1];
-  if (z) return { ...z, ...(ART[level] ?? { background: 'tornaviasConBarra', obstacles: [] }) };
+  if (z) return z;
+  // After the last zone: the same walk again, at dusk.
+  const again = ZONES[(level - 1) % ZONES.length];
   return {
-    name: `Horas extra ${level - ZONES.length}`, tint: 0xd0d8ff, background: 'tornaviasConBarra', obstacles: [],
-    intro: 'Llegan más desde el arroyo. Seguí hasta que te alcance el turno.',
+    ...again, name: `Horas extra: ${again.name}`, tint: 0xc8d0ff,
+    intro: 'Se hizo de noche y siguen llegando desde el arroyo. Seguí hasta que te alcance el turno.',
   };
 }
