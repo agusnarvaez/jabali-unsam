@@ -211,6 +211,7 @@ export class GameScene extends Phaser.Scene {
       if (ev.type === 'dive') this.sound.play('grito', { volume: 0.15, rate: 2.2 });
       if (ev.type === 'landed') for (let i = 0; i < 6; i++) this.dust(this.guard.sprite.x + (i - 3) * 8, this.guard.sprite.y);
       if (ev.type === 'windup') this.floatText(px(ev.enemy.x), px(ev.enemy.y) - 50, '!', COLORS.danger);
+      if (ev.type === 'guardHit' || ev.type === 'runOver') this.heartLost();
       if (ev.type === 'guardHit') {
         this.cameras.main.shake(200, 0.012);
         this.sound.play('grito', { volume: 0.5, rate: 0.7 });
@@ -587,6 +588,14 @@ export class GameScene extends Phaser.Scene {
     const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
     this.hud.level.setText(`NIVEL ${this.s.level}`);
+  }
+
+  /** The heart that was just lost jumps and fades, with a "-1 VIDA" next to it. */
+  private heartLost() {
+    const h = this.hearts[this.s.lives];
+    if (!h) return;
+    this.tweens.add({ targets: h, scale: h.scale * 1.8, yoyo: true, duration: 180, ease: 'Quad.easeOut' });
+    this.floatText(h.x + 40, h.y + 40, '-1 VIDA', COLORS.danger);
   }
 
   private floatText(x: number, y: number, msg: string, color: string) {

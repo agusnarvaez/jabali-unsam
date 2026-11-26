@@ -337,7 +337,7 @@ function stepVehicle(s: GameState, dt: number, rng: Rng): GameEvent[] {
   if (g.stun <= 0 && inside(g)) {
     const away = g.y >= v.y ? 1 : -1;
     Object.assign(g, { stun: RUN_OVER_STUN, dive: 0, land: 0, crouch: 0, vx: v.dir * 3, vy: away * 7 });
-    return [{ type: 'runOver', vehicle: v }];
+    return hurt(s, { type: 'runOver', vehicle: v });
   }
   return [];
 }
@@ -357,13 +357,20 @@ function resolveContacts(s: GameState): GameEvent[] {
       events.push(catchEnemy(s, e, 'trap'));
     } else if (g.dive > 0 && dist(g, e) < TACKLE_DISTANCE) {
       events.push(catchEnemy(s, e, 'tackle'));
-    } else if (e.mode === 'charge' && dist(g, e) < CATCH_DISTANCE) {
+    } else if (e.mode === 'charge' && g.stun <= 0 && dist(g, e) < CATCH_DISTANCE) { // not again while he is down
       Object.assign(g, { stun: STUN_TIME, dive: 0, land: 0, crouch: 0, vx: e.heading.x * KNOCKBACK, vy: e.heading.y * KNOCKBACK });
       [e.mode, e.timer] = ['tired', TIRED_TIME];
-      events.push({ type: 'guardHit', enemy: e });
+      events.push(...hurt(s, { type: 'guardHit', enemy: e }));
     }
   }
   return maybeClear(s, events);
+}
+
+/** A charge or a train costs a heart (the clock keeps running); the last heart ends the game. */
+function hurt(s: GameState, hit: GameEvent): GameEvent[] {
+  if (--s.lives > 0) return [hit];
+  s.over = true;
+  return [hit, { type: 'gameOver' }];
 }
 
 /** He can act only on his feet: not flying, face down, knocked down or crouching. */
