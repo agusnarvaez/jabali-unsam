@@ -3,7 +3,7 @@ import {
   COMBO_MAX, COMBO_WINDOW, CROUCH_TIME, DIVE_SPEED, DIVE_TIME, LAND_TIME, TACKLE_DISTANCE, FLEE_BOOST, FLEE_RADIUS, GUARD_ACCEL, GUARD_FRICTION, GUARD_SPEED, KNOCKBACK, LIVES, MATE_SECONDS,
   MAX_TRAPS, POWERUP_EVERY, POWERUP_TTL, RAT_DASH_EVERY, RAT_DASH_SPEED, RAT_DASH_TIME, RAT_SPEED, SPAWN_MIN_DISTANCE,
   STUN_TIME, TIRED_TIME, TRAP_DISTANCE, TRAPS, TURN_RATE, jabaliSpeed, VEHICLES, VEHICLE_HALF_WIDTH, RUN_OVER_STUN, SCARE_DISTANCE,
-  BODY_RADIUS, COLS,
+  BODY_RADIUS, COLS, ROWS,
 } from '../config';
 import { zoneFor, type Lane } from '../story';
 import {
@@ -29,7 +29,8 @@ export interface Enemy extends Body {
 }
 export interface Trap extends Vec { id: number; placed: boolean }
 /** A train or the Tornabús crossing its lane; `warn` > 0 while the warning shows and it has not entered yet. */
-export interface Vehicle extends Vec { kind: Lane['kind']; variant: number; dir: 1 | -1; warn: number; length: number }
+/** The train, the Tornabús or a march. `vertical`: it goes up or down a street instead of across. */
+export interface Vehicle extends Vec { kind: Lane['kind']; variant: number; dir: 1 | -1; warn: number; length: number; vertical: boolean }
 export interface PowerUp extends Vec { kind: PowerUpKind; ttl: number }
 
 export type GameEvent =
@@ -300,17 +301,17 @@ const atEdge = (g: Guard, side: Side) => ({
   left: g.x <= BOUNDS.minX + 0.05, right: g.x >= BOUNDS.maxX - 0.05, up: g.y <= BOUNDS.minY + 0.05, down: g.y >= BOUNDS.maxY - 0.05,
 })[side];
 
-/** The train or the Tornabús: waits out its warning, crosses, scares animals off its lane and knocks the guard down. */
+/** The train, the Tornabús or a march: waits out its warning, crosses, scares animals off its lane, knocks the guard down. */
 function stepVehicle(s: GameState, dt: number, rng: Rng): GameEvent[] {
   if (!s.lanes.length) return [];
   const v = s.vehicle;
   if (!v) {
     if ((s.nextVehicle -= dt) > 0) return [];
     const lane = pick(rng, s.lanes), spec = VEHICLES[lane.kind];
-    const dir = rng() < 0.5 ? 1 : -1;
+    const dir = rng() < 0.5 ? 1 : -1, vertical = 'x' in lane, start = (end: number) => (dir > 0 ? -spec.length / 2 - 0.5 : end + spec.length / 2 + 0.5);
     s.vehicle = {
-      kind: lane.kind, variant: lane.kind === 'train' && rng() < 0.3 ? 1 : 0, y: lane.y, dir, warn: spec.warn, length: spec.length,
-      x: dir > 0 ? -spec.length / 2 - 0.5 : COLS + spec.length / 2 + 0.5,
+      kind: lane.kind, variant: lane.kind === 'train' && rng() < 0.3 ? 1 : 0, dir, warn: spec.warn, length: spec.length, vertical,
+      ...('x' in lane ? { x: lane.x, y: start(ROWS) } : { x: start(COLS), y: lane.y }),
     };
     return [{ type: 'vehicleWarn', vehicle: s.vehicle }];
   }
@@ -318,25 +319,28 @@ function stepVehicle(s: GameState, dt: number, rng: Rng): GameEvent[] {
     v.warn -= dt;
     return [];
   }
-  const spec = VEHICLES[v.kind], half = v.length / 2;
-  v.x += v.dir * spec.speed * dt;
-  if (v.x < -half - 1 || v.x > COLS + half + 1) {
+  // a: the axis it moves along, c: the one across its lane.
+  const spec = VEHICLES[v.kind], half = v.length / 2, wide = VEHICLE_HALF_WIDTH[v.kind];
+  const [a, c] = v.vertical ? (['y', 'x'] as const) : (['x', 'y'] as const);
+  v[a] += v.dir * spec.speed * dt;
+  if (v[a] < -half - 1 || v[a] > (v.vertical ? ROWS : COLS) + half + 1) {
     s.vehicle = null;
     s.nextVehicle = between(rng, spec.every);
     return [];
   }
-  const inside = (b: Vec) => Math.abs(b.y - v.y) < VEHICLE_HALF_WIDTH + BODY_RADIUS && Math.abs(b.x - v.x) < half + BODY_RADIUS;
+  const inside = (b: Vec) => Math.abs(b[c] - v[c]) < wide + BODY_RADIUS && Math.abs(b[a] - v[a]) < half + BODY_RADIUS;
+  const push = (along: number, across: number) => (v.vertical ? { x: across, y: along } : { x: along, y: across });
   for (const e of s.enemies) { // animals get out of the way (nobody gets hurt)
-    if (e.caught || Math.abs(e.y - v.y) > SCARE_DISTANCE || Math.abs(e.x - v.x) > half + SCARE_DISTANCE) continue;
-    const away = e.y >= v.y ? 1 : -1;
-    if (inside(e)) e.y = v.y + away * (VEHICLE_HALF_WIDTH + BODY_RADIUS + 0.05);
+    if (e.caught || Math.abs(e[c] - v[c]) > SCARE_DISTANCE || Math.abs(e[a] - v[a]) > half + SCARE_DISTANCE) continue;
+    const away = e[c] >= v[c] ? 1 : -1;
+    if (inside(e)) e[c] = v[c] + away * (wide + BODY_RADIUS + 0.05);
     if (e.mode !== 'windup' && e.mode !== 'charge' && e.mode !== 'tired')
-      Object.assign(e, { mode: 'walk', heading: norm({ x: v.dir * 0.4, y: away }), timer: 0.9, gait: 1.6 });
+      Object.assign(e, { mode: 'walk', heading: norm(push(v.dir * 0.4, away)), timer: 0.9, gait: 1.6 });
   }
   const g = s.guard;
   if (g.stun <= 0 && inside(g)) {
-    const away = g.y >= v.y ? 1 : -1;
-    Object.assign(g, { stun: RUN_OVER_STUN, dive: 0, land: 0, crouch: 0, vx: v.dir * 3, vy: away * 7 });
+    const away = g[c] >= v[c] ? 1 : -1, knock = push(v.dir * 3, away * 7);
+    Object.assign(g, { stun: RUN_OVER_STUN, dive: 0, land: 0, crouch: 0, vx: knock.x, vy: knock.y });
     return hurt(s, { type: 'runOver', vehicle: v });
   }
   return [];

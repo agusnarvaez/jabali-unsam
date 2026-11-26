@@ -59,7 +59,8 @@ export const SCORE_CAP_FACTOR = 14 * COMBO_MAX;
 export const VEHICLES = {
   train: { speed: 11, length: 5.4, warn: 1.8, every: [10, 18] },
   bus: { speed: 4.5, length: 3.0, warn: 1.2, every: [16, 28] },
+  march: { speed: 1.7, length: 3.2, warn: 1.8, every: [14, 24] }, // militants walking down a campus street, slow and wide
 } as const;
-export const VEHICLE_HALF_WIDTH = 0.6; // half its size across the lane
+export const VEHICLE_HALF_WIDTH = { train: 0.6, bus: 0.6, march: 0.9 } as const; // half its size across the lane
 export const RUN_OVER_STUN = 1.3;
 export const SCARE_DISTANCE = 2.5; // animals this close to a moving vehicle get out of the way

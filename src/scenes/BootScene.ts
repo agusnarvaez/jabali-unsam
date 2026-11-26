@@ -12,7 +12,8 @@ const IMAGES = [
   ...POSES, 'powerup-mate', 'powerup-credencial',
 ];
 // Puppet pieces, <character>-<view>-<n> (scripts/import-art.mjs cuts them, RIGS in puppet.ts puts them together).
-const PIECES: Record<string, number> = { 'guardia-lado': 6, 'guardia-frente': 6, 'guardia-espaldas': 6, 'jabali-lado': 7, 'jabali-frente': 4, 'jabali-patas': 4, 'jabali-espaldas': 5, 'rata-lado': 5, 'rata-frente': 4, 'rata-espaldas': 4 };
+const PIECES: Record<string, number> = { 'guardia-lado': 6, 'guardia-frente': 6, 'guardia-espaldas': 6, 'jabali-lado': 7, 'jabali-frente': 4, 'jabali-patas': 4, 'jabali-espaldas': 5, 'rata-lado': 5, 'rata-frente': 4, 'rata-espaldas': 4,
+  'militante-lado': 8, 'militante-frente': 8, 'militante-espaldas': 8, marcha: 6 };
 const pieces = (sheet: string) => Array.from({ length: PIECES[sheet] }, (_, i) => `${sheet}-${i}`);
 const RUNNERS = ['guardia-lado', 'jabali-lado', 'jabali-patas']; // loaded first: they run along the loading bar while the rest comes in
 const BAR = 600;

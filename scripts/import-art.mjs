@@ -14,7 +14,11 @@ const SHEETS = {
   'guardia-lado': 'guardia-lado', 'guardia-frente': 'guardia-frente', 'guardia-espaldas': 'guardia-espaldas',
   'jabali-lado': 'jabali-partes-2', 'jabali-frente': 'jabali-frente',
   'rata-lado': 'rata-lado', 'rata-frente': 'rata-frente', 'rata-espaldas': 'rata-espaldas',
-  'jabali-patas': 'jabali-patas', 'jabali-espaldas': 'jabali-espaldas', // the second round, if it is there yet
+  'jabali-patas': 'jabali-patas', 'jabali-espaldas': 'jabali-espaldas',
+  // The march: militants (0–2 faces, 3 torso, 4 upper arm, 5 forearm with a stick, 6 thigh, 7 calf) and what they carry
+  // (0 Argentine flag, 1 red flag, 2 bombo, 3 mallet, 4 banner from the front, 5 banner side-on).
+  'militante-lado': 'militante-lado', 'militante-frente': 'militante-frente', 'militante-espaldas': 'militante-espalda',
+  marcha: 'marcha-cosas',
 };
 const tmp = 'art/.parts';
 mkdirSync(tmp, { recursive: true });

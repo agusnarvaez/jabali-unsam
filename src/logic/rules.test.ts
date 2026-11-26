@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CATCH_POINTS, CHARGE_WINDUP, DIVE_TIME, LAND_TIME, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, MAX_TRAPS, POWERUP_EVERY,
-  POWERUP_TTL, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS, RUN_OVER_STUN, VEHICLES,
+  POWERUP_TTL, ROWS, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS, RUN_OVER_STUN, VEHICLES,
 } from '../config';
 import { BOUNDS, OPPOSITE, dist, edgeSpot, gap, inBounds, type Obstacle } from './board';
 import { seeded } from './rng';
@@ -508,5 +508,21 @@ describe('vehicles', () => {
       if (!v) break;
       for (const e of s.enemies) if (Math.abs(e.x - v.x) < v.length / 2) expect(Math.abs(e.y - v.y)).toBeGreaterThan(0.6);
     }
+  });
+
+  it('a march comes down a street (up or down), knocks the guard aside and costs a heart', () => {
+    const r = rng();
+    const s = onTracks(r);
+    s.lanes = [{ kind: 'march', x: 7 }];
+    Object.assign(s.guard, { x: 7, y: 6 });
+    expect(types(step(s, NONE, STEP, r))).toContain('vehicleWarn');
+    const v = s.vehicle!;
+    expect(v.vertical).toBe(true);
+    expect(v.x).toBe(7);
+    expect(v.y < 0 || v.y > ROWS).toBe(true); // starts off the board, at the top or the bottom
+    const ev = run(s, VEHICLES.march.warn + 8, NONE, r);
+    expect(types(ev)).toContain('runOver');
+    expect(s.lives).toBe(LIVES - 1);
+    expect(Math.abs(s.guard.x - 7)).toBeGreaterThan(0.9); // pushed off the street, sideways
   });
 });

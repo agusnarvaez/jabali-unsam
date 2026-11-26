@@ -1,12 +1,12 @@
 import * as Phaser from 'phaser';
-import { CELL, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, MAX_TRAPS, STEP, TACKLE_DISTANCE } from '../config';
+import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, MAX_TRAPS, ROWS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
 import { edgeSpot, type Side, type Vec } from '../logic/board';
 import { stride } from '../logic/gait';
-import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState } from '../logic/rules';
+import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState, type Vehicle } from '../logic/rules';
 import type { Rng } from '../logic/rng';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
-import { buildPuppet, posePuppet, RIGS, shade, type Puppet, type Rig, type View } from './puppet';
+import { buildPuppet, militante, posePuppet, RIGS, shade, type Puppet, type Rig, type View } from './puppet';
 import { COLORS, fit, isMuted, soundButton, textButton, textStyle, toggleMute } from './ui';
 
 const px = (v: number) => v * CELL;
@@ -35,6 +35,14 @@ interface Actor {
   pose?: Phaser.GameObjects.Image; // guard only: whole-body drawing for the dive and lying on the grass
 }
 // Subtle coat shades so a pack of jabalíes doesn't look copy-pasted.
+/** One militant of a march: where it walks inside the crowd (cells, along its way and across) and its puppets. */
+interface Marcher { sprite: Phaser.GameObjects.Container; views: Partial<Record<View, Puppet>>; along: number; across: number; phase: number }
+// The crowd: three rows behind the banner; faces, flags and the bombo spread around.
+const CROWD: [along: number, across: number, face: number, item?: 0 | 1 | 2][] = [
+  [0.9, -0.55, 0], [0.9, 0.55, 1],
+  [0, -0.75, 2, 0], [0.1, 0, 1, 2], [0, 0.75, 0, 1],
+  [-0.9, -0.5, 1, 1], [-0.9, 0.5, 2, 0],
+];
 const COATS = [0xffffff, 0xf2e2d2, 0xe6d6c6, 0xfff2e6, 0xd8ccc0];
 const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
 const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
@@ -48,6 +56,7 @@ export class GameScene extends Phaser.Scene {
   private trapSprites: Phaser.GameObjects.Image[] = [];
   private aim!: Phaser.GameObjects.Graphics; // where a dive would land; lights up when an animal is in the way
   private vehicleSprite?: Phaser.GameObjects.Image;
+  private march?: { people: Marcher[]; banner: Phaser.GameObjects.Image }; // the march on screen, while there is one
   private laneWarn!: Phaser.GameObjects.Graphics; // the lane blinks before the train or the Tornabús comes
   private exitArrow!: Phaser.GameObjects.Graphics; // shows the way out once the zone is clear
   private minimap!: Phaser.GameObjects.Container;
@@ -78,6 +87,7 @@ export class GameScene extends Phaser.Scene {
     this.aim = this.add.graphics();
     this.laneWarn = this.add.graphics().setDepth(5);
     this.vehicleSprite = undefined;
+    this.march = undefined;
     this.exitArrow = this.add.graphics().setDepth(1500).setVisible(false)
       .fillStyle(0xe8a33d).lineStyle(5, 0x000000)
       .fillPoints(ARROW, true).strokePoints(ARROW, true);
@@ -220,8 +230,9 @@ export class GameScene extends Phaser.Scene {
       if (ev.type === 'levelUp') this.onLevelUp();
       if (ev.type === 'zoneCleared') this.onCleared(ev.side);
       if (ev.type === 'vehicleWarn') {
-        const fromLeft = ev.vehicle.dir > 0;
-        this.floatText(fromLeft ? 110 : this.scale.width - 110, px(ev.vehicle.y) - 20, ev.vehicle.kind === 'train' ? '¡TREN!' : '¡TORNABÚS!', COLORS.danger);
+        const v = ev.vehicle, edge = (size: number) => (v.dir > 0 ? 110 : size - 110);
+        const [x, y] = v.vertical ? [px(v.x), edge(this.scale.height)] : [edge(this.scale.width), px(v.y) - 20];
+        this.floatText(x, y, { train: '¡TREN!', bus: '¡TORNABÚS!', march: '¡MARCHA!' }[v.kind], COLORS.danger);
       }
       if (ev.type === 'runOver') {
         this.cameras.main.shake(250, 0.015);
@@ -271,6 +282,7 @@ export class GameScene extends Phaser.Scene {
     this.actors.clear();
     this.vehicleSprite?.destroy();
     this.vehicleSprite = undefined;
+    this.clearMarch();
     this.cameras.main.fadeOut(140, 0, 0, 0);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.startZone();
@@ -347,13 +359,15 @@ export class GameScene extends Phaser.Scene {
     m.setAlpha(gx > m.x - 40 && gy > m.y - 60 ? 0.25 : 0.92);
   }
 
-  /** The train or the Tornabús: its lane blinks during the warning, then it drives across kicking up dust. */
+  /** The train, the Tornabús or a march: its lane blinks during the warning, then it comes across. */
   private drawVehicle() {
     const v = this.s.vehicle;
     this.laneWarn.clear();
-    if (!v) {
+    if (v?.kind !== 'march') this.clearMarch();
+    if (!v || v.kind === 'march') {
       this.vehicleSprite?.destroy();
       this.vehicleSprite = undefined;
+      if (v) this.drawMarch(v);
       return;
     }
     const tex = v.kind === 'bus' ? 'tornabus' : v.variant ? 'tecnotren' : 'tren-mitre';
@@ -369,6 +383,49 @@ export class GameScene extends Phaser.Scene {
       const on = Math.floor(this.time.now / 150) % 2 === 0;
       this.laneWarn.fillStyle(0xf25c54, on ? 0.35 : 0.1).fillRect(0, px(v.y - 0.6), this.scale.width, px(1.2));
     } else if (Math.random() < 0.35) this.dust(px(v.x - (v.dir * v.length) / 2), ground);
+  }
+
+  /**
+   * A march: a crowd of militant puppets walking down the street behind a banner, side-on when it goes across, from
+   * the front when it comes down and from behind when it goes up.
+   */
+  private drawMarch(v: Vehicle) {
+    const wide = VEHICLE_HALF_WIDTH.march;
+    if (v.warn > 0) {
+      const on = Math.floor(this.time.now / 150) % 2 === 0;
+      this.laneWarn.fillStyle(0xf25c54, on ? 0.35 : 0.1);
+      if (v.vertical) this.laneWarn.fillRect(px(v.x - wide), CELL, px(wide * 2), px(ROWS - 1));
+      else this.laneWarn.fillRect(0, px(v.y - wide), px(COLS), px(wide * 2));
+      return;
+    }
+    const view: View = v.vertical ? (v.dir > 0 ? 'front' : 'back') : 'side';
+    if (!this.march) {
+      const people = CROWD.map(([along, across, face, item], i) => {
+        const sprite = this.add.container(0, 0), views: Marcher['views'] = {};
+        for (const [k, rig] of Object.entries(militante(face, item)) as [View, Rig][]) sprite.add((views[k] = buildPuppet(this, rig)).root);
+        for (const p of Object.values(views)) for (const j of p.joints) j.img.setTint(j.far ? shade(COATS[i % COATS.length]) : COATS[i % COATS.length]);
+        return { sprite, views, along, across, phase: i * 0.37 };
+      });
+      this.march = { people, banner: this.add.image(0, 0, 'marcha-4').setOrigin(0.5, 0.95) };
+    }
+    const t = this.time.now / 1000;
+    const at = (along: number, across: number) => (v.vertical ? { x: v.x + across, y: v.y + along * v.dir } : { x: v.x + along * v.dir, y: v.y + across });
+    for (const m of this.march.people) {
+      const { x, y } = at(m.along, m.across), feet = px(y) + CELL * 0.35;
+      for (const [k, p] of Object.entries(m.views) as [View, Puppet][]) p.root.setVisible(k === view);
+      posePuppet(m.views[view]!, view, t * 1.9 + m.phase, 0.9, Math.sin(t * 6 + m.phase * 5) * 0.08, 0, t + m.phase); // they chant
+      m.sprite.setPosition(px(x), feet).setDepth(feet).setScale(view === 'side' && v.dir < 0 ? -1 : 1, 1);
+    }
+    // The banner leads, held up by the front row: its cloth from the front or the back, its edge side-on.
+    const lead = at(1.35, 0), feet = px(lead.y) + CELL * 0.35, b = this.march.banner.setTexture(view === 'side' ? 'marcha-5' : 'marcha-4');
+    b.setScale((CELL * 1.5) / b.height).setFlipX(view === 'back').setPosition(px(lead.x), feet - CELL * 0.15 + Math.sin(t * 7.6) * 2).setDepth(feet);
+    if (Math.random() < 0.25) this.dust(px(at(-1.4, (Math.random() - 0.5) * 1.4).x), px(at(-1.4, 0).y) + CELL * 0.35);
+  }
+
+  private clearMarch() {
+    this.march?.people.forEach((m) => m.sprite.destroy());
+    this.march?.banner.destroy();
+    this.march = undefined;
   }
 
   // ---------- minimap ----------
