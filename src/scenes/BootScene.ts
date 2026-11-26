@@ -3,15 +3,18 @@ import { buildPuppet, posePuppet, RIGS, shade, type Puppet } from './puppet';
 import { isMuted, textStyle } from './ui';
 
 // Backgrounds and HUD come from the original TP (scripts/optimize-assets.mjs); characters from art/ (scripts/import-art.mjs).
+// Whole-body drawings of the guard: dive and landing from the front and the back, thrown back and lying after a hit.
+const POSES = ['dive-frente', 'land-frente', 'dive-espaldas', 'land-espaldas', 'golpe-vuela', 'golpe-tirado'].map((p) => `guardia-${p}`);
 const IMAGES = [
   'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'corazonLleno', 'corazonVacio', 'fondo-1', 'fondo-2', 'fondo-3', 'fondo-4', 'fondo-5', 'fondo-6',
   'fondo-vias', 'fondo-rectorado', 'fondo-esculturas', 'fondo-3ia', 'fondo-aulario', 'fondo-its', 'fondo-tda', 'fondo-sociales', 'tren-mitre', 'tecnotren', 'tornabus', 'menu', 'guardia-dive', 'guardia-land',
   'jabali-1', // the menu cursor
+  ...POSES, 'powerup-mate', 'powerup-credencial',
 ];
 // Puppet pieces, <character>-<view>-<n> (scripts/import-art.mjs cuts them, RIGS in puppet.ts puts them together).
-const PIECES: Record<string, number> = { 'guardia-lado': 6, 'guardia-frente': 6, 'guardia-espaldas': 6, 'jabali-lado': 7, 'jabali-frente': 4, 'rata-lado': 5, 'rata-frente': 4, 'rata-espaldas': 4 };
+const PIECES: Record<string, number> = { 'guardia-lado': 6, 'guardia-frente': 6, 'guardia-espaldas': 6, 'jabali-lado': 7, 'jabali-frente': 4, 'jabali-patas': 4, 'jabali-espaldas': 5, 'rata-lado': 5, 'rata-frente': 4, 'rata-espaldas': 4 };
 const pieces = (sheet: string) => Array.from({ length: PIECES[sheet] }, (_, i) => `${sheet}-${i}`);
-const RUNNERS = ['guardia-lado', 'jabali-lado']; // loaded first: they run along the loading bar while the rest comes in
+const RUNNERS = ['guardia-lado', 'jabali-lado', 'jabali-patas']; // loaded first: they run along the loading bar while the rest comes in
 const BAR = 600;
 
 export class BootScene extends Phaser.Scene {
@@ -56,7 +59,7 @@ export class BootScene extends Phaser.Scene {
 
   private async ready() {
     // The drawn characters are smooth cartoons, not pixel art: filter them smoothly when scaled and turned.
-    for (const key of [...Object.keys(PIECES).flatMap(pieces), 'guardia-dive', 'guardia-land', 'jabali-1'])
+    for (const key of [...Object.keys(PIECES).flatMap(pieces), 'guardia-dive', 'guardia-land', 'jabali-1', ...POSES, 'powerup-mate', 'powerup-credencial'])
       this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.sound.mute = isMuted();
     // Phaser text needs the web font loaded first, or it renders with the fallback.

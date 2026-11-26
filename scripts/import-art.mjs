@@ -39,22 +39,38 @@ const poses = { dive: { left: 156, top: 20, width: 1173, height: 569 }, land: { 
 for (const [name, box] of Object.entries(poses))
   await webp(sharp('art/guardia-tacle.png').extract(box).resize({ width: 300 })).toFile(`${out}/guardia-${name}.webp`);
 
-// More whole-body poses, two per sheet one above the other (split at the empty row nearest the middle):
-// the dive and the landing seen from the front and from the back, and being knocked over (thrown back, then lying).
+// More whole-body poses, two per sheet one above the other: the dive and the landing seen from the front and from
+// the back, and being knocked over (thrown back, then lying). Every blob of the drawing (body, flying cap, swirl, sweat)
+// goes with the nearer (centre to centre) of the two biggest ones, so a pose reaching past the other is not cut in half.
 const POSE_SHEETS = {
-  'guardia-tacle-frente': ['dive-frente', 'land-frente'], 'guardia-tacle-espaldas': ['dive-espaldas', 'land-espaldas'],
+  'guardia-tacle-frente': ['dive-frente', 'land-frente'], 'guardia-tacle-espalda': ['dive-espaldas', 'land-espaldas'],
   'guardia-golpe': ['golpe-vuela', 'golpe-tirado'],
 };
 for (const [sheet, names] of Object.entries(POSE_SHEETS)) {
   if (!existsSync(`art/${sheet}.png`)) continue;
   const { data, info } = await sharp(`art/${sheet}.png`).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const empty = (y) => { for (let x = 0; x < info.width; x++) if (data[(y * info.width + x) * 4 + 3] > 24) return false; return true; };
-  let cut = info.height >> 1;
-  for (let d = 0; d < info.height / 2; d++) if (empty(cut + d) || empty(cut - d)) { cut = empty(cut + d) ? cut + d : cut - d; break; }
-  const halves = [{ top: 0, height: cut }, { top: cut, height: info.height - cut }];
+  const { width: W, height: H } = info, N = W * H, solid = (p) => data[p * 4 + 3] > 24;
+  const label = new Int32Array(N).fill(-1), blobs = [];
+  for (let p0 = 0; p0 < N; p0++) {
+    if (!solid(p0) || label[p0] !== -1) continue;
+    const b = { n: 0, x0: W, y0: H, x1: 0, y1: 0 }, stack = [p0];
+    label[p0] = blobs.length;
+    while (stack.length) {
+      const p = stack.pop(), x = p % W, y = (p / W) | 0;
+      Object.assign(b, { n: b.n + 1, x0: Math.min(b.x0, x), x1: Math.max(b.x1, x), y0: Math.min(b.y0, y), y1: Math.max(b.y1, y) });
+      for (const q of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W])
+        if (q >= 0 && q < N && label[q] === -1 && solid(q)) { label[q] = blobs.length; stack.push(q); }
+    }
+    blobs.push(b);
+  }
+  const [top, bottom] = [...blobs].sort((p, q) => q.n - p.n).slice(0, 2).sort((p, q) => p.y0 - q.y0);
+  const dist = (o, t) => Math.hypot(o.x0 + o.x1 - t.x0 - t.x1, o.y0 + o.y1 - t.y0 - t.y1);
+  const pose = blobs.map((b) => (dist(b, top) <= dist(b, bottom) ? 0 : 1));
   for (const [i, name] of names.entries()) {
-    const half = await sharp(`art/${sheet}.png`).extract({ left: 0, width: info.width, ...halves[i] }).png().toBuffer();
-    await webp(sharp(await sharp(half).trim().png().toBuffer()).resize({ width: 300, height: 300, fit: 'inside' })).toFile(`${out}/guardia-${name}.webp`);
+    const px = Buffer.alloc(N * 4);
+    for (let p = 0; p < N; p++) if (label[p] >= 0 && pose[label[p]] === i) data.copy(px, p * 4, p * 4, p * 4 + 4);
+    const trimmed = await sharp(px, { raw: { width: W, height: H, channels: 4 } }).trim().png().toBuffer();
+    await webp(sharp(trimmed).resize({ width: 300, height: 300, fit: 'inside' })).toFile(`${out}/guardia-${name}.webp`);
   }
 }
 

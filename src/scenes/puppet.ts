@@ -45,9 +45,12 @@ const G_BACK = {
   leg: gLimb('guardia-espaldas-1', 'guardia-espaldas-5', 'hip', [-83, -836], [-5, 358], [0.5, 0.11], [0.5, 0.099]),
   arm: gLimb('guardia-espaldas-2', 'guardia-espaldas-4', 'shoulder', [-192, -1283], [-9, 235], [0.529, 0.15], [0.48, 0.118]),
 };
-// ponytail: one-piece legs squashed to 78 % (they came too long); replace with the two-piece legs once art/jabali-patas.png exists.
-const J_LEG: V2 = [0.95, 0.78];
-const J_SIDE = { rear: piece('jabali-lado-4', [0.593, 0.105], [-119, -254], 'hip', { size: J_LEG }), front: piece('jabali-lado-6', [0.503, 0.111], [155, -254], 'hip', { phase: 0.5, size: J_LEG }) };
+// Boar legs in two pieces (art/jabali-patas.png): upper leg + lower leg with the hoof, drawn big, shrunk to fit.
+const J_SIDE = {
+  rear: piece('jabali-patas-1', [0.672, 0.113], [-119, -254], 'hip', { size: [0.4, 0.34], kids: [piece('jabali-patas-3', [0.485, 0.128], [-92, 391], 'knee')] }),
+  front: piece('jabali-patas-0', [0.625, 0.125], [155, -254], 'hip', { phase: 0.5, size: [0.42, 0.36], kids: [piece('jabali-patas-2', [0.551, 0.124], [-28, 333], 'knee')] }),
+};
+const J_BACK = piece('jabali-espaldas-3', [0.54, 0.15], [-118, -250], 'hip', { size: [0.4, 0.4], kids: [piece('jabali-espaldas-4', [0.522, 0.15], [-29, 317], 'knee')] });
 const J_FRONT = piece('jabali-frente-2', [0.5, 0.12], [-165, -260], 'hip', { size: [0.6, 0.4], kids: [piece('jabali-frente-3', [0.5, 0.1], [0, 273], 'knee')] });
 const R_SIDE = { rear: piece('rata-lado-3', [0.62, 0.25], [-109, -240], 'hip'), front: piece('rata-lado-4', [0.55, 0.2], [152, -217], 'hip', { phase: 0.5 }) };
 const R_FRONT = piece('rata-frente-3', [0.5, 0.15], [-115, -218], 'hip', { size: [0.7, 0.7] });
@@ -85,6 +88,12 @@ export const RIGS: Record<'guardia' | 'jabali' | 'rata', Partial<Record<View, Ri
     front: {
       scale: (CELL * 1.25) / (1040 / 4),
       parts: [J_FRONT, mirror(J_FRONT), piece('jabali-frente-0', [0.5, 0.5], [0, -474], 'body', { kids: [piece('jabali-frente-1', [0.5, 0.9], [0, 184], 'head')] })],
+    },
+    back: { // from behind the rump is nearest: the head peeks out behind it, the tail hangs in front
+      scale: (CELL * 1.25) / (1040 / 4),
+      parts: [J_BACK, mirror(J_BACK), piece('jabali-espaldas-0', [0.5, 0.5], [0, -503], 'body', {
+        kids: [piece('jabali-espaldas-1', [0.5, 0.8], [0, -200], 'head', { back: true }), piece('jabali-espaldas-2', [0.735, 0.172], [0, 80], 'tail')],
+      })],
     },
   },
   rata: {
