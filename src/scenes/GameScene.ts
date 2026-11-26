@@ -6,6 +6,7 @@ import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, 
 import type { Rng } from '../logic/rng';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
+import { buildPuppet, posePuppet, RIGS, shade, type Puppet, type Rig, type View } from './puppet';
 import { COLORS, fit, isMuted, soundButton, textButton, textStyle, toggleMute } from './ui';
 
 const px = (v: number) => v * CELL;
@@ -13,113 +14,6 @@ const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
 const points = (pts: number[][]) => pts.map(([x, y]) => new Phaser.Math.Vector2(x, y));
 const ARROW = points([[30, 0], [-6, -30], [-6, -12], [-34, -12], [-34, 12], [-6, 12], [-6, 30]]);
 
-/**
- * Cut-out puppets, one per view (side, front, back; side is the fallback). Each piece: texture (art/<sheet>.png cut by
- * scripts/import-art.mjs, loaded at 1/4 scale), its pivot (fraction of its size), where that pivot sits (sheet pixels
- * from the parent's pivot, or from the feet for the top-level pieces) and what drives it (see `posePuppet`).
- * `kids` hang from their parent's joint and turn with it (calf from the knee, head from the neck).
- * Top-level pieces are listed back to front; kids are drawn over their parent unless `back`.
- */
-type View = 'side' | 'front' | 'back';
-type Drive = 'body' | 'head' | 'tail' | 'hip' | 'knee' | 'shoulder' | 'elbow';
-type V2 = [number, number];
-interface RigPart {
-  tex: string; o: V2; at: V2; drive: Drive;
-  phase?: number; // which half of the stride (0 or 0.5); kids follow their parent
-  far?: boolean; // the limb on the other side: same drawing, darker
-  flip?: boolean; // mirrored
-  back?: boolean; // drawn behind its parent (the tail behind the body)
-  size?: V2; // stretch: the front-view limbs came drawn smaller than the rest
-  kids?: RigPart[];
-}
-interface Rig { parts: RigPart[]; scale: number }
-const piece = (tex: string, o: V2, at: V2, drive: Drive, more: Partial<RigPart> = {}): RigPart => ({ tex, o, at, drive, ...more });
-/** Side view: the limb on the far side, same drawing a bit behind, half a stride later. */
-const far = (p: RigPart, dx: number): RigPart => ({ ...p, at: [p.at[0] + dx, p.at[1]], phase: (p.phase ?? 0) + 0.5, far: true });
-/** Front and back views: the limb on the other side, mirrored, half a stride later. */
-const mirror = (p: RigPart, phase = (p.phase ?? 0) + 0.5): RigPart => {
-  const flip = (q: RigPart): RigPart => ({ ...q, flip: !q.flip, o: [1 - q.o[0], q.o[1]], at: [-q.at[0], q.at[1]], kids: q.kids?.map(flip) });
-  return { ...flip(p), phase };
-};
-// Guard: thigh + calf and upper arm + forearm; the joints are the round knobs at the ends of each piece.
-const gLimb = (upper: string, lower: string, drive: 'hip' | 'shoulder', at: V2, joint: V2, o: V2, lo: V2, size?: V2) =>
-  piece(upper, o, at, drive, { size, phase: drive === 'hip' ? 0 : 0.5, kids: [piece(lower, lo, joint, drive === 'hip' ? 'knee' : 'elbow')] });
-const G_SIDE = {
-  leg: gLimb('guardia-lado-1', 'guardia-lado-5', 'hip', [0, -826], [-19, 355], [0.517, 0.136], [0.407, 0.112]),
-  arm: gLimb('guardia-lado-2', 'guardia-lado-4', 'shoulder', [-72, -1251], [-19, 233], [0.558, 0.167], [0.49, 0.138]),
-};
-const G_FRONT = {
-  leg: gLimb('guardia-frente-4', 'guardia-frente-5', 'hip', [-90, -790], [-5, 212], [0.531, 0.147], [0.474, 0.189], [1.45, 1.85]),
-  arm: gLimb('guardia-frente-0', 'guardia-frente-2', 'shoulder', [-205, -1186], [-23, 173], [0.55, 0.15], [0.455, 0.135], [1.3, 1.3]),
-};
-const G_BACK = {
-  leg: gLimb('guardia-espaldas-1', 'guardia-espaldas-5', 'hip', [-83, -836], [-5, 358], [0.5, 0.11], [0.5, 0.099]),
-  arm: gLimb('guardia-espaldas-2', 'guardia-espaldas-4', 'shoulder', [-192, -1283], [-9, 235], [0.529, 0.15], [0.48, 0.118]),
-};
-const J_SIDE = { rear: piece('jabali-lado-4', [0.593, 0.105], [-119, -327], 'hip'), front: piece('jabali-lado-6', [0.503, 0.111], [155, -327], 'hip', { phase: 0.5 }) };
-const J_FRONT = piece('jabali-frente-2', [0.5, 0.12], [-165, -324], 'hip', { size: [0.6, 0.5], kids: [piece('jabali-frente-3', [0.5, 0.1], [0, 273], 'knee')] });
-const R_SIDE = { rear: piece('rata-lado-3', [0.62, 0.25], [-109, -240], 'hip'), front: piece('rata-lado-4', [0.55, 0.2], [152, -217], 'hip', { phase: 0.5 }) };
-const R_FRONT = piece('rata-frente-3', [0.5, 0.15], [-115, -218], 'hip', { size: [0.7, 0.7] });
-const R_BACK = piece('rata-espaldas-3', [0.5, 0.2], [-116, -203], 'hip', { size: [0.7, 0.7] });
-const RIGS: Record<'guardia' | 'jabali' | 'rata', Partial<Record<View, Rig>> & { side: Rig }> = {
-  guardia: { // each arm swings with the opposite leg
-    side: {
-      scale: (CELL * 1.5) / (1789 / 4),
-      parts: [far(G_SIDE.arm, -31), far(G_SIDE.leg, -20),
-        piece('guardia-lado-3', [0.483, 0.885], [0, -826], 'body', { kids: [piece('guardia-lado-0', [0.459, 0.871], [-25, -525], 'head')] }),
-        G_SIDE.leg, G_SIDE.arm],
-    },
-    front: {
-      scale: (CELL * 1.5) / (1693 / 4),
-      parts: [G_FRONT.leg, mirror(G_FRONT.leg),
-        piece('guardia-frente-3', [0.52, 0.9], [0, -790], 'body', { kids: [piece('guardia-frente-1', [0.513, 0.875], [-9, -490], 'head')] }),
-        G_FRONT.arm, mirror(G_FRONT.arm)],
-    },
-    back: {
-      scale: (CELL * 1.5) / (1828 / 4),
-      parts: [G_BACK.leg, mirror(G_BACK.leg),
-        piece('guardia-espaldas-3', [0.512, 0.9], [0, -836], 'body', { kids: [piece('guardia-espaldas-0', [0.498, 0.898], [2, -550], 'head')] }),
-        G_BACK.arm, mirror(G_BACK.arm)],
-    },
-  },
-  jabali: { // trot: diagonal leg pairs move together
-    side: {
-      scale: (CELL * 1.25) / (1040 / 4),
-      parts: [far(J_SIDE.rear, 25), far(J_SIDE.front, 25),
-        piece('jabali-lado-0', [0.5, 0.5], [0, -481], 'body', {
-          kids: [piece('jabali-lado-1', [0.753, 0.145], [-275, -44], 'tail', { back: true }), piece('jabali-lado-2', [0.18, 0.6], [257, -44], 'head')],
-        }),
-        J_SIDE.rear, J_SIDE.front],
-    },
-    front: {
-      scale: (CELL * 1.25) / (1040 / 4),
-      parts: [J_FRONT, mirror(J_FRONT), piece('jabali-frente-0', [0.5, 0.5], [0, -538], 'body', { kids: [piece('jabali-frente-1', [0.5, 0.9], [0, 184], 'head')] })],
-    },
-  },
-  rata: {
-    side: {
-      scale: (CELL * 0.95) / (1117 / 4),
-      parts: [far(R_SIDE.rear, 20), far(R_SIDE.front, 20),
-        piece('rata-lado-0', [0.5, 0.5], [0, -376], 'body', {
-          kids: [piece('rata-lado-2', [0.8, 0.1], [-244, 45], 'tail', { back: true }), piece('rata-lado-1', [0.25, 0.7], [228, -45], 'head')],
-        }),
-        R_SIDE.rear, R_SIDE.front],
-    },
-    front: {
-      scale: (CELL * 0.95) / (1117 / 4),
-      parts: [R_FRONT, mirror(R_FRONT), piece('rata-frente-0', [0.5, 0.5], [0, -393], 'body', { kids: [piece('rata-frente-1', [0.5, 0.85], [0, 137], 'head')] })],
-    },
-    back: { // from behind the rump is nearest: the head peeks out behind it, the tail hangs in front
-      scale: (CELL * 0.95) / (1117 / 4),
-      parts: [R_BACK, mirror(R_BACK), piece('rata-espaldas-0', [0.5, 0.5], [0, -402], 'body', {
-        kids: [piece('rata-espaldas-1', [0.5, 0.85], [0, -199], 'head', { back: true }), piece('rata-espaldas-2', [0.8, 0.15], [0, 199], 'tail')],
-      })],
-    },
-  },
-};
-
-interface Joint { part: RigPart; c: Phaser.GameObjects.Container; img: Phaser.GameObjects.Image; y0: number; phase: number; far: boolean; sx: number; sy: number }
-interface Puppet { root: Phaser.GameObjects.Container; joints: Joint[]; knees: boolean }
 
 /** A drawn character: a container with a puppet per view + floor shadow + animation state. */
 interface Actor {
@@ -136,13 +30,13 @@ interface Actor {
   head: number; tilt: number; // smoothed, so poses blend instead of snapping
   speed: number; // last frame's, to spot sudden stops
   tint: number; // each animal's own shade
+  hurt: number; // guard only: seconds since a charge or a train knocked him over
   boing: number; // 1 → 0: a springy wobble after getting up or turning around
   pose?: Phaser.GameObjects.Image; // guard only: whole-body drawing for the dive and lying on the grass
 }
 // Subtle coat shades so a pack of jabalíes doesn't look copy-pasted.
 const COATS = [0xffffff, 0xf2e2d2, 0xe6d6c6, 0xfff2e6, 0xd8ccc0];
-/** Darker version of a tint, for the limbs on the far side. */
-const shade = (c: number, f = 0.72) => ((((c >> 16) & 255) * f) << 16) | ((((c >> 8) & 255) * f) << 8) | ((c & 255) * f);
+const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
 const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
 
 export class GameScene extends Phaser.Scene {
@@ -159,7 +53,7 @@ export class GameScene extends Phaser.Scene {
   private minimap!: Phaser.GameObjects.Container;
   private minimapDots!: Phaser.GameObjects.Graphics;
   private minimapLabel!: Phaser.GameObjects.Text;
-  private powerUpSprite?: Phaser.GameObjects.Text;
+  private powerUpSprite?: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
   private hearts: Phaser.GameObjects.Image[] = [];
   private stock: Phaser.GameObjects.Image[] = [];
   private hud!: Record<'clock' | 'score' | 'level' | 'combo', Phaser.GameObjects.Text>;
@@ -200,11 +94,14 @@ export class GameScene extends Phaser.Scene {
       clock: this.add.text(380, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(1001),
       score: this.add.text(520, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(1001),
       combo: this.add.text(700, y, '', textStyle(18, COLORS.danger)).setOrigin(0, 0.5).setDepth(1001),
-      level: this.add.text(width - 115, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
+      level: this.add.text(width - 136, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
     };
-    soundButton(this, width - 75, y, 1001);
-    this.add.text(width - 20, y, 'II', textStyle(24)).setOrigin(1, 0.5).setDepth(1001)
+    soundButton(this, width - 96, y, 1001);
+    // Pause: a round button like the speaker, with the usual two bars (it was a bare "II" nobody understood).
+    const pause = width - 36;
+    this.add.circle(pause, y, 26, 0x000000, 0.6).setStrokeStyle(2, 0xe8a33d).setDepth(1001)
       .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.togglePause());
+    for (const dx of [-7, 7]) this.add.rectangle(pause + dx, y, 7, 22, 0xf4ecd8).setStrokeStyle(2, 0x000000).setDepth(1001);
 
     const music = this.sound.get('musica') ?? this.sound.add('musica', { loop: true, volume: 0.5 });
     if (!music.isPlaying) music.play();
@@ -393,29 +290,15 @@ export class GameScene extends Phaser.Scene {
     const sprite = this.add.container(0, 0);
     const views: Actor['views'] = {};
     for (const [view, rig] of Object.entries(RIGS[base]) as [View, Rig][]) {
-      const root = this.add.container(0, 0).setScale(rig.scale).setVisible(view === 'side');
-      const joints: Joint[] = [];
-      // Each piece sits in a container at its pivot, so its kids ride on its joint.
-      const add = (part: RigPart, parent: Phaser.GameObjects.Container, phase: number, isFar: boolean) => {
-        const img = this.add.image(0, 0, part.tex).setOrigin(...part.o).setFlipX(!!part.flip);
-        const [sx, sy] = part.size ?? [1, 1];
-        const c = this.add.container(part.at[0] / 4, part.at[1] / 4, [img]).setScale(sx, sy);
-        if (part.back) parent.addAt(c, 0);
-        else parent.add(c);
-        const j = { part, c, img, y0: c.y, phase: part.phase ?? phase, far: part.far ?? isFar, sx, sy };
-        joints.push(j);
-        for (const kid of part.kids ?? []) add(kid, c, j.phase, j.far);
-      };
-      for (const part of rig.parts) add(part, root, 0, false);
-      sprite.add(root);
-      views[view] = { root, joints, knees: joints.some((j) => j.part.drive === 'knee') };
+      const p = (views[view] = buildPuppet(this, rig));
+      sprite.add(p.root.setVisible(view === 'side'));
     }
     const w = base === 'jabali' ? CELL * 1.1 : base === 'rata' ? CELL * 0.95 : CELL * 0.8;
     const shadow = this.add.ellipse(0, 0, w * 0.7, CELL * 0.22, 0x000000, 0.3);
     const size = base === 'guardia' ? 1 : 1.1 - (pace - 0.85) * 0.66; // the slow ones are the big ones
     const pose = base === 'guardia' ? this.add.image(0, 0, 'guardia-dive').setOrigin(0.5, 0.8).setVisible(false) : undefined;
     return {
-      pose, base, sprite, views, view: 'side', shadow, sx: size, sy: size, phase: Math.random() * 6, pop: 0, right: true, boing: 0,
+      pose, base, sprite, views, view: 'side', shadow, sx: size, sy: size, phase: Math.random() * 6, pop: 0, right: true, boing: 0, hurt: 0,
       seed: Math.random() * 10, head: 0, tilt: 0, speed: 0, tint: base === 'guardia' ? 0xffffff : COATS[id % COATS.length],
     };
   }
@@ -436,7 +319,9 @@ export class GameScene extends Phaser.Scene {
     const p = this.s.powerUp;
     if (p && this.powerUpSprite?.name !== p.kind) {
       this.powerUpSprite?.destroy();
-      this.powerUpSprite = this.add.text(px(p.x), px(p.y), POWER_UP_ICON[p.kind], { fontSize: '48px' }).setOrigin(0.5).setDepth(px(p.y)).setName(p.kind);
+      const drawn = `powerup-${p.kind}`; // art/mate.png, art/credencial.png; the emoji until they exist
+      this.powerUpSprite = (this.textures.exists(drawn) ? fit(this.add.image(px(p.x), px(p.y), drawn), CELL * 0.9, CELL * 0.9)
+        : this.add.text(px(p.x), px(p.y), POWER_UP_ICON[p.kind], { fontSize: '48px' })).setOrigin(0.5).setDepth(px(p.y)).setName(p.kind);
       this.tweens.add({ targets: this.powerUpSprite, y: '-=8', yoyo: true, repeat: -1, duration: 400 });
     }
     if (!p && this.powerUpSprite) {
@@ -583,12 +468,12 @@ export class GameScene extends Phaser.Scene {
     a.tilt += (angle - a.tilt) * blend;
     [head, angle] = [a.head, a.tilt];
     const t = tint ?? a.tint;
-    this.posePuppet(puppet, a.view, a.phase / (Math.PI * 2), swing, head, crouch, now);
+    posePuppet(puppet, a.view, a.phase / (Math.PI * 2), swing, head, crouch, now);
     for (const j of puppet.joints) j.img.setTint(j.far ? shade(t) : t);
     a.sprite.setPosition(x, y).setAngle(angle).setDepth(y)
       .setScale(a.sx * stretchX * a.pop * (a.right || a.view !== 'side' ? 1 : -1), a.sy * stretchY * a.pop);
     a.shadow.setPosition(x, y).setDepth(y - 1).setScale(a.pop);
-    if (a.pose) this.drawPose(a, x, y, mode);
+    if (a.pose) this.drawPose(a, x, y, mode, dt);
   }
 
   /** Side, front or back, from the way it walks; standing still or busy it keeps the last one. Returns that puppet. */
@@ -611,56 +496,44 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Puts a puppet in its pose at stride position u. Side-on, limbs turn at their joints; seen from the front or the
-   * back they swing toward or away from the camera, so they shorten instead (a lifted knee looks short).
-   * swing scales the stride, crouch (0..1) bends the knees.
+   * Whole-body drawings instead of the puppet, when there is one. Dive: stretched by the jump, toward where he jumped
+   * (side-on and tilted for diagonals, from the front or the back when he jumps down or up). Land: squashed on the
+   * grass, then bounces back. Hit by a charge or a train: flies back, thuds down and lies on his back seeing stars.
    */
-  private posePuppet(p: Puppet, view: View, u: number, swing: number, head: number, crouch: number, now: number) {
-    const lift = -stride(u).bob * Math.min(swing, 1.2) * 5; // all but the legs ride on the hips
-    const bend = Math.min(swing, 1.2);
-    const flat = view !== 'side';
-    for (const { part, c, y0, phase, sx, sy } of p.joints) {
-      const s = stride(u + phase);
-      let deg = 0;
-      if (part.drive === 'head') { // side-on it nods; facing the camera it dips instead of tilting
-        if (flat) c.setRotation(head * 0.15).setY(y0 + head * 60);
-        else c.setRotation(head);
-      }
-      if (part.drive === 'tail') deg = Math.sin(now * 9) * (10 + 12 * swing);
-      if (part.drive === 'hip') deg = -s.hip * swing - (part.kids ? crouch * 35 : 0); // forward is anticlockwise
-      if (part.drive === 'knee') deg = s.knee * bend + crouch * 70;
-      if (part.drive === 'shoulder') deg = -s.hip * swing * 0.8;
-      if (part.drive === 'elbow') deg = -(10 + Math.max(0, s.hip) * 0.8) * bend;
-      if (c.parentContainer === p.root && part.drive !== 'hip') c.y = y0 + lift;
-      if (part.drive === 'head' || part.drive === 'body') continue;
-      if (!flat || part.drive === 'tail') c.setAngle(deg);
-      else c.setAngle(deg * 0.1).setScale(sx, sy * (1 - Math.min(0.4, Math.abs(deg) / 160)));
-    }
-  }
-
-  /** Dive: stretched by the jump, flying tilted the way he jumped. Land: squashed on the grass, then bounces back. */
-  private drawPose(a: Actor, x: number, y: number, mode: string) {
+  private drawPose(a: Actor, x: number, y: number, mode: string, dt: number) {
     const g = this.s.guard, pose = a.pose!;
-    const posed = (mode === 'dive' && g.dive <= DIVE_TIME - COIL_TIME) || mode === 'land';
-    if (pose.visible && !posed) a.boing = 1; // springs up from the grass
+    a.hurt = mode === 'stun' ? a.hurt + dt : 0;
+    const view = Math.abs(g.face.y) > Math.abs(g.face.x) * 1.4 ? (g.face.y > 0 ? '-frente' : '-espaldas') : '';
+    let key = mode === 'land' ? 'guardia-land' : mode === 'dive' && g.dive <= DIVE_TIME - COIL_TIME ? 'guardia-dive' : '';
+    if (key && this.textures.exists(key + view)) key += view;
+    if (mode === 'stun') key = a.hurt < HURT_FLIGHT ? 'guardia-golpe-vuela' : 'guardia-golpe-tirado';
+    const posed = !!key && this.textures.exists(key);
+    if (pose.visible && !posed) a.boing = 1; // springs back up
     a.sprite.setVisible(!posed);
     pose.setVisible(posed);
     if (!posed) return;
-    let tilt = 0, sx: number, sy: number;
+    const side = !key.endsWith('-frente') && !key.endsWith('-espaldas');
+    let tilt = 0, sx = 1, sy = 1, lift = 0, flip = !a.right;
     if (mode === 'dive') {
-      tilt = (Math.atan2(g.face.y, Math.abs(g.face.x)) * 180) / Math.PI * 0.8 * (a.right ? 1 : -1);
+      if (side) tilt = (Math.atan2(g.face.y, Math.abs(g.face.x)) * 180) / Math.PI * 0.8 * (a.right ? 1 : -1);
       const t = 1 - g.dive / (DIVE_TIME - COIL_TIME); // 0 at take-off, 1 touching down
-      [sx, sy] = [1.2 - 0.2 * t, 0.86 + 0.14 * t];
-    } else {
-      sy = 0.72 + 0.28 * Phaser.Math.Easing.Back.Out(Math.min(1, (LAND_TIME - g.land) / 0.3));
+      [sx, sy, lift] = [1.2 - 0.2 * t, 0.86 + 0.14 * t, CELL * 0.35];
+    } else if (mode === 'land' || a.hurt >= HURT_FLIGHT) { // squashed by the fall, bounces back
+      const since = mode === 'land' ? LAND_TIME - g.land : a.hurt - HURT_FLIGHT;
+      sy = 0.72 + 0.28 * Phaser.Math.Easing.Back.Out(Math.min(1, since / 0.3));
       sx = 1 + (1 - sy) * 0.7;
+      if (mode === 'stun') flip = g.vx > 0; // lands the way he was thrown
+    } else { // thrown back: an arc off the ground, spinning a little, his back to where he is going
+      const t = a.hurt / HURT_FLIGHT;
+      [lift, tilt, flip] = [Math.sin(t * Math.PI) * CELL * 0.6, (g.vx > 0 ? 1 : -1) * 25 * t, g.vx > 0];
     }
-    pose.setTexture(mode === 'dive' ? 'guardia-dive' : 'guardia-land');
-    const scale = (CELL * 1.9) / pose.width;
-    pose.setFlipX(!a.right).setAngle(tilt).setPosition(x, y - (mode === 'dive' ? CELL * 0.35 : 0)).setDepth(y)
+    pose.setTexture(key);
+    const scale = (CELL * 1.9) / Math.max(pose.width, pose.height);
+    pose.setFlipX(side && flip).setAngle(tilt).setPosition(x, y - lift).setDepth(y)
       .setTint(a.tint).setScale(scale * sx, scale * sy);
-    a.shadow.setScale(1.6, 1);
+    a.shadow.setScale(1.6 - lift / CELL, 1);
   }
+
 
   /** A dotted line on the floor to where a dive would land; orange when an animal is in the way. */
   private drawAim() {
