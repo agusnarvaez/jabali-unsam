@@ -3,9 +3,12 @@ import { isMuted, textStyle } from './ui';
 
 // Backgrounds and HUD come from the original TP (scripts/optimize-assets.mjs); characters from art/ (scripts/import-art.mjs).
 const IMAGES = [
-  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'corazonLleno', 'corazonVacio', 'rata', 'fondo-1', 'fondo-2', 'fondo-3', 'fondo-4', 'fondo-5', 'fondo-6',
+  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'corazonLleno', 'corazonVacio', 'fondo-1', 'fondo-2', 'fondo-3', 'fondo-4', 'fondo-5', 'fondo-6',
   'fondo-vias', 'fondo-rectorado', 'fondo-esculturas', 'fondo-3ia', 'fondo-aulario', 'fondo-its', 'fondo-tda', 'fondo-sociales', 'tren-mitre', 'tecnotren', 'tornabus', 'menu', 'guardia-dive', 'guardia-land',
-  ...[0, 1, 2, 3, 4, 5].flatMap((i) => [`jabali-${i}`, `guardia-${i}`]), 'guardia-6',
+  'jabali-1', // the menu cursor
+  // Puppet pieces, <character>-<view>-<n> (scripts/import-art.mjs cuts them, RIGS in GameScene.ts puts them together).
+  ...Object.entries({ 'guardia-lado': 6, 'guardia-frente': 6, 'guardia-espaldas': 6, 'jabali-lado': 7, 'jabali-frente': 4, 'rata-lado': 5, 'rata-frente': 4, 'rata-espaldas': 4 })
+    .flatMap(([sheet, n]) => Array.from({ length: n }, (_, i) => `${sheet}-${i}`)),
 ];
 
 export class BootScene extends Phaser.Scene {

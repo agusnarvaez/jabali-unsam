@@ -60,18 +60,20 @@ Pendiente, de arriba hacia abajo:
 
 Prioridad de arriba hacia abajo.
 
-1. **Arte**: personajes propios en `art/` (generados con ChatGPT, importados con `scripts/import-art.mjs`). El jabalí
-   es un títere por partes (cuerpo, cabeza, 4 patas) que trota, baja la cabeza al embestir y la deja caer cansado.
-   El guardia también es títere (cabeza, torso, 2 brazos, 2 piernas): camina braceando y se tambalea si lo embisten.
+1. **Arte**: personajes propios en `art/` (generados con ChatGPT, importados con `scripts/import-art.mjs`). Los tres
+   personajes son títeres por partes con articulaciones (el guardia: cabeza, torso, brazo y antebrazo, muslo y
+   pantorrilla; el jabalí y la rata: cuerpo, cabeza, cola, patas), con vista de costado, de frente y de espaldas según
+   hacia dónde caminan (el jabalí todavía sin espaldas). La caminata son 4 poses por paso (contacto, flexión, paso,
+   subida) unidas con una curva (`src/logic/gait.ts`). El jabalí trota, baja la cabeza al embestir y la deja caer
+   cansado; el guardia bracea, se agacha antes de tirarse, rebota al caer y se tambalea si lo embisten.
    Fondos en dibujito por zona (`art/fondo-N.png`, hechos con ChatGPT a partir de fotos libres del campus en Wikimedia
    Commons), con obstáculos calcados en `src/story.ts` (tecla O en desarrollo para verlos). Hechos los 6: patio del
    Tornavía, Auditorio Tanque y MicroLab, Comedor Mensa, La Carpa, Laboratorios y la entrada de 25 de Mayo (la reja
    con dos portones es el último embudo antes de la avenida). Desde el nivel 7 vuelve el fondo viejo con tinte.
-   Pendiente: rata por partes, fondos
+   Pendiente: jabalí de espaldas, fondos
    propios por zona (hoy es el Tornavías con tinte), música y sonidos propios o CC0.
 2. **Modo historia**: viñetas tipo cómic y jefe final en calle Francia.
 3. **Dinámicas**:
-   - Personajes dibujados por partes (cabeza, cuerpo, patas) animados por código; reemplaza el bamboleo actual.
    - Joystick virtual en celular en vez del D-pad.
    - Choripán: carnada que atrae a los enemigos.
    - Jefe: "El Jabalí de Miguelete", con patrones de carga y varias vidas.

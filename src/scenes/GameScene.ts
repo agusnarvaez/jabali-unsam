@@ -9,63 +9,122 @@ import { held, onControl, type Control } from '../ui/controls';
 import { COLORS, fit, isMuted, soundButton, textButton, textStyle, toggleMute } from './ui';
 
 const px = (v: number) => v * CELL;
-const RATA_SIZE = [CELL * 0.95, CELL * 0.8] as const;
 const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
 const points = (pts: number[][]) => pts.map(([x, y]) => new Phaser.Math.Vector2(x, y));
 const ARROW = points([[30, 0], [-6, -30], [-6, -12], [-34, -12], [-34, 12], [-6, 12], [-6, 30]]);
 
 /**
- * Cut-out puppets, one per view (side, front, back; side is the fallback). Each piece: texture, its top-left in the
- * sheet it was cut from (art/*.png, loaded at 1/4 scale), the pivot it turns around (fraction of its size) and what
- * drives it (see `posePuppet`). A `child` hangs from its parent's joint and turns with it (calf from the knee).
- * Pieces are listed back to front; `feet` is the point that touches the floor.
+ * Cut-out puppets, one per view (side, front, back; side is the fallback). Each piece: texture (art/<sheet>.png cut by
+ * scripts/import-art.mjs, loaded at 1/4 scale), its pivot (fraction of its size), where that pivot sits (sheet pixels
+ * from the parent's pivot, or from the feet for the top-level pieces) and what drives it (see `posePuppet`).
+ * `kids` hang from their parent's joint and turn with it (calf from the knee, head from the neck).
+ * Top-level pieces are listed back to front; kids are drawn over their parent unless `back`.
  */
 type View = 'side' | 'front' | 'back';
 type Drive = 'body' | 'head' | 'tail' | 'hip' | 'knee' | 'shoulder' | 'elbow';
+type V2 = [number, number];
 interface RigPart {
-  tex: string; x: number; y: number; ox: number; oy: number; drive: Drive;
-  phase?: number; // which half of the stride (0 or 0.5)
+  tex: string; o: V2; at: V2; drive: Drive;
+  phase?: number; // which half of the stride (0 or 0.5); kids follow their parent
   far?: boolean; // the limb on the other side: same drawing, darker
-  flip?: boolean; // mirrored copy (front and back views reuse one limb for both sides)
-  child?: RigPart;
+  flip?: boolean; // mirrored
+  back?: boolean; // drawn behind its parent (the tail behind the body)
+  size?: V2; // stretch: the front-view limbs came drawn smaller than the rest
+  kids?: RigPart[];
 }
-interface Rig { parts: RigPart[]; feet: Vec; scale: number }
-const limb = (tex: string, x: number, y: number, drive: Drive, phase: number, oy = 0.08): RigPart => ({ tex, x, y, ox: 0.5, oy, drive, phase });
-const RIGS: Record<'jabali' | 'guardia', Partial<Record<View, Rig>> & { side: Rig }> = {
-  jabali: { // trot: diagonal leg pairs move together
-    side: {
-      feet: { x: 545, y: 714 }, scale: (CELL * 1.25) / (1087 / 4),
-      parts: [
-        limb('jabali-3', 310, 425, 'hip', 0.5), limb('jabali-5', 590, 402, 'hip', 0),
-        { tex: 'jabali-0', x: 0, y: 0, ox: 0.5, oy: 0.5, drive: 'body' },
-        limb('jabali-2', 180, 330, 'hip', 0), limb('jabali-4', 470, 346, 'hip', 0.5),
-        { tex: 'jabali-1', x: 620, y: 30, ox: 0.2, oy: 0.75, drive: 'head' },
-      ],
-    },
-  },
+interface Rig { parts: RigPart[]; scale: number }
+const piece = (tex: string, o: V2, at: V2, drive: Drive, more: Partial<RigPart> = {}): RigPart => ({ tex, o, at, drive, ...more });
+/** Side view: the limb on the far side, same drawing a bit behind, half a stride later. */
+const far = (p: RigPart, dx: number): RigPart => ({ ...p, at: [p.at[0] + dx, p.at[1]], phase: (p.phase ?? 0) + 0.5, far: true });
+/** Front and back views: the limb on the other side, mirrored, half a stride later. */
+const mirror = (p: RigPart, phase = (p.phase ?? 0) + 0.5): RigPart => {
+  const flip = (q: RigPart): RigPart => ({ ...q, flip: !q.flip, o: [1 - q.o[0], q.o[1]], at: [-q.at[0], q.at[1]], kids: q.kids?.map(flip) });
+  return { ...flip(p), phase };
+};
+// Guard: thigh + calf and upper arm + forearm; the joints are the round knobs at the ends of each piece.
+const gLimb = (upper: string, lower: string, drive: 'hip' | 'shoulder', at: V2, joint: V2, o: V2, lo: V2, size?: V2) =>
+  piece(upper, o, at, drive, { size, phase: drive === 'hip' ? 0 : 0.5, kids: [piece(lower, lo, joint, drive === 'hip' ? 'knee' : 'elbow')] });
+const G_SIDE = {
+  leg: gLimb('guardia-lado-1', 'guardia-lado-5', 'hip', [0, -826], [-19, 355], [0.517, 0.136], [0.407, 0.112]),
+  arm: gLimb('guardia-lado-2', 'guardia-lado-4', 'shoulder', [-72, -1251], [-19, 233], [0.558, 0.167], [0.49, 0.138]),
+};
+const G_FRONT = {
+  leg: gLimb('guardia-frente-4', 'guardia-frente-5', 'hip', [-90, -790], [-5, 212], [0.531, 0.147], [0.474, 0.189], [1.45, 1.85]),
+  arm: gLimb('guardia-frente-0', 'guardia-frente-2', 'shoulder', [-205, -1186], [-23, 173], [0.55, 0.15], [0.455, 0.135], [1.3, 1.3]),
+};
+const G_BACK = {
+  leg: gLimb('guardia-espaldas-1', 'guardia-espaldas-5', 'hip', [-83, -836], [-5, 358], [0.5, 0.11], [0.5, 0.099]),
+  arm: gLimb('guardia-espaldas-2', 'guardia-espaldas-4', 'shoulder', [-192, -1283], [-9, 235], [0.529, 0.15], [0.48, 0.118]),
+};
+const J_SIDE = { rear: piece('jabali-lado-4', [0.593, 0.105], [-119, -327], 'hip'), front: piece('jabali-lado-6', [0.503, 0.111], [155, -327], 'hip', { phase: 0.5 }) };
+const J_FRONT = piece('jabali-frente-2', [0.5, 0.12], [-165, -324], 'hip', { size: [0.6, 0.5], kids: [piece('jabali-frente-3', [0.5, 0.1], [0, 273], 'knee')] });
+const R_SIDE = { rear: piece('rata-lado-3', [0.62, 0.25], [-109, -240], 'hip'), front: piece('rata-lado-4', [0.55, 0.2], [152, -217], 'hip', { phase: 0.5 }) };
+const R_FRONT = piece('rata-frente-3', [0.5, 0.15], [-115, -218], 'hip', { size: [0.7, 0.7] });
+const R_BACK = piece('rata-espaldas-3', [0.5, 0.2], [-116, -203], 'hip', { size: [0.7, 0.7] });
+const RIGS: Record<'guardia' | 'jabali' | 'rata', Partial<Record<View, Rig>> & { side: Rig }> = {
   guardia: { // each arm swings with the opposite leg
     side: {
-      feet: { x: 545, y: 1164 }, scale: (CELL * 1.5) / (1094 / 4),
-      parts: [
-        limb('guardia-1', 330, 470, 'shoulder', 0, 0.1),
-        limb('guardia-4', 370, 800, 'hip', 0.5), { tex: 'guardia-2', x: 337, y: 445, ox: 0.5, oy: 0.5, drive: 'body' },
-        limb('guardia-5', 520, 800, 'hip', 0),
-        { tex: 'guardia-0', x: 372, y: 70, ox: 0.45, oy: 0.9, drive: 'head' },
-        // The sheet's own near arm (guardia-3) holds a net; this one is drawn apart (art/guardia-brazo.png), empty-handed.
-        limb('guardia-6', 582, 486, 'shoulder', 0.5, 0.06),
-      ],
+      scale: (CELL * 1.5) / (1789 / 4),
+      parts: [far(G_SIDE.arm, -31), far(G_SIDE.leg, -20),
+        piece('guardia-lado-3', [0.483, 0.885], [0, -826], 'body', { kids: [piece('guardia-lado-0', [0.459, 0.871], [-25, -525], 'head')] }),
+        G_SIDE.leg, G_SIDE.arm],
+    },
+    front: {
+      scale: (CELL * 1.5) / (1693 / 4),
+      parts: [G_FRONT.leg, mirror(G_FRONT.leg),
+        piece('guardia-frente-3', [0.52, 0.9], [0, -790], 'body', { kids: [piece('guardia-frente-1', [0.513, 0.875], [-9, -490], 'head')] }),
+        G_FRONT.arm, mirror(G_FRONT.arm)],
+    },
+    back: {
+      scale: (CELL * 1.5) / (1828 / 4),
+      parts: [G_BACK.leg, mirror(G_BACK.leg),
+        piece('guardia-espaldas-3', [0.512, 0.9], [0, -836], 'body', { kids: [piece('guardia-espaldas-0', [0.498, 0.898], [2, -550], 'head')] }),
+        G_BACK.arm, mirror(G_BACK.arm)],
+    },
+  },
+  jabali: { // trot: diagonal leg pairs move together
+    side: {
+      scale: (CELL * 1.25) / (1040 / 4),
+      parts: [far(J_SIDE.rear, 25), far(J_SIDE.front, 25),
+        piece('jabali-lado-0', [0.5, 0.5], [0, -481], 'body', {
+          kids: [piece('jabali-lado-1', [0.753, 0.145], [-275, -44], 'tail', { back: true }), piece('jabali-lado-2', [0.18, 0.6], [257, -44], 'head')],
+        }),
+        J_SIDE.rear, J_SIDE.front],
+    },
+    front: {
+      scale: (CELL * 1.25) / (1040 / 4),
+      parts: [J_FRONT, mirror(J_FRONT), piece('jabali-frente-0', [0.5, 0.5], [0, -538], 'body', { kids: [piece('jabali-frente-1', [0.5, 0.9], [0, 184], 'head')] })],
+    },
+  },
+  rata: {
+    side: {
+      scale: (CELL * 0.95) / (1117 / 4),
+      parts: [far(R_SIDE.rear, 20), far(R_SIDE.front, 20),
+        piece('rata-lado-0', [0.5, 0.5], [0, -376], 'body', {
+          kids: [piece('rata-lado-2', [0.8, 0.1], [-244, 45], 'tail', { back: true }), piece('rata-lado-1', [0.25, 0.7], [228, -45], 'head')],
+        }),
+        R_SIDE.rear, R_SIDE.front],
+    },
+    front: {
+      scale: (CELL * 0.95) / (1117 / 4),
+      parts: [R_FRONT, mirror(R_FRONT), piece('rata-frente-0', [0.5, 0.5], [0, -393], 'body', { kids: [piece('rata-frente-1', [0.5, 0.85], [0, 137], 'head')] })],
+    },
+    back: { // from behind the rump is nearest: the head peeks out behind it, the tail hangs in front
+      scale: (CELL * 0.95) / (1117 / 4),
+      parts: [R_BACK, mirror(R_BACK), piece('rata-espaldas-0', [0.5, 0.5], [0, -402], 'body', {
+        kids: [piece('rata-espaldas-1', [0.5, 0.85], [0, -199], 'head', { back: true }), piece('rata-espaldas-2', [0.8, 0.15], [0, 199], 'tail')],
+      })],
     },
   },
 };
 
-interface Joint { part: RigPart; c: Phaser.GameObjects.Container; img: Phaser.GameObjects.Image; y0: number }
+interface Joint { part: RigPart; c: Phaser.GameObjects.Container; img: Phaser.GameObjects.Image; y0: number; phase: number; far: boolean; sx: number; sy: number }
 interface Puppet { root: Phaser.GameObjects.Container; joints: Joint[]; knees: boolean }
 
-/** A drawn character: a container (the rat's image, or a puppet per view) + floor shadow + animation state. */
+/** A drawn character: a container with a puppet per view + floor shadow + animation state. */
 interface Actor {
   base: 'guardia' | 'jabali' | 'rata';
   sprite: Phaser.GameObjects.Container;
-  img?: Phaser.GameObjects.Image; // the rat: one whole drawing
   views: Partial<Record<View, Puppet>>;
   view: View;
   shadow: Phaser.GameObjects.Ellipse;
@@ -333,30 +392,30 @@ export class GameScene extends Phaser.Scene {
   private makeActor(base: Actor['base'], id = 0, pace = 1): Actor {
     const sprite = this.add.container(0, 0);
     const views: Actor['views'] = {};
-    let img: Phaser.GameObjects.Image | undefined;
-    if (base === 'rata') sprite.add((img = fit(this.add.image(0, 0, base).setOrigin(0.5, 1), RATA_SIZE[0], RATA_SIZE[1])));
-    else for (const [view, rig] of Object.entries(RIGS[base]) as [View, Rig][]) {
+    for (const [view, rig] of Object.entries(RIGS[base]) as [View, Rig][]) {
       const root = this.add.container(0, 0).setScale(rig.scale).setVisible(view === 'side');
       const joints: Joint[] = [];
-      // Each piece sits in a container at its pivot, so a child (the calf) rides on its parent's joint.
-      const add = (part: RigPart, parent: Phaser.GameObjects.Container, from: Vec) => {
-        const img = this.add.image(0, 0, part.tex).setOrigin(part.ox, part.oy).setFlipX(!!part.flip);
-        const at = { x: (part.x + img.width * 4 * part.ox) / 4, y: (part.y + img.height * 4 * part.oy) / 4 };
-        const c = this.add.container(at.x - from.x, at.y - from.y, [img]);
-        parent.add(c);
-        joints.push({ part, c, img, y0: c.y });
-        if (part.child) add(part.child, c, at);
+      // Each piece sits in a container at its pivot, so its kids ride on its joint.
+      const add = (part: RigPart, parent: Phaser.GameObjects.Container, phase: number, isFar: boolean) => {
+        const img = this.add.image(0, 0, part.tex).setOrigin(...part.o).setFlipX(!!part.flip);
+        const [sx, sy] = part.size ?? [1, 1];
+        const c = this.add.container(part.at[0] / 4, part.at[1] / 4, [img]).setScale(sx, sy);
+        if (part.back) parent.addAt(c, 0);
+        else parent.add(c);
+        const j = { part, c, img, y0: c.y, phase: part.phase ?? phase, far: part.far ?? isFar, sx, sy };
+        joints.push(j);
+        for (const kid of part.kids ?? []) add(kid, c, j.phase, j.far);
       };
-      for (const part of rig.parts) add(part, root, { x: rig.feet.x / 4, y: rig.feet.y / 4 });
+      for (const part of rig.parts) add(part, root, 0, false);
       sprite.add(root);
       views[view] = { root, joints, knees: joints.some((j) => j.part.drive === 'knee') };
     }
-    const w = base === 'rata' ? RATA_SIZE[0] : base === 'jabali' ? CELL * 1.1 : CELL * 0.8;
+    const w = base === 'jabali' ? CELL * 1.1 : base === 'rata' ? CELL * 0.95 : CELL * 0.8;
     const shadow = this.add.ellipse(0, 0, w * 0.7, CELL * 0.22, 0x000000, 0.3);
     const size = base === 'guardia' ? 1 : 1.1 - (pace - 0.85) * 0.66; // the slow ones are the big ones
     const pose = base === 'guardia' ? this.add.image(0, 0, 'guardia-dive').setOrigin(0.5, 0.8).setVisible(false) : undefined;
     return {
-      pose, base, sprite, img, views, view: 'side', shadow, sx: size, sy: size, phase: Math.random() * 6, pop: 0, right: true, boing: 0,
+      pose, base, sprite, views, view: 'side', shadow, sx: size, sy: size, phase: Math.random() * 6, pop: 0, right: true, boing: 0,
       seed: Math.random() * 10, head: 0, tilt: 0, speed: 0, tint: base === 'guardia' ? 0xffffff : COATS[id % COATS.length],
     };
   }
@@ -468,19 +527,18 @@ export class GameScene extends Phaser.Scene {
     this.minimapLabel.setText(zoneFor(this.s.level).name.toUpperCase());
   }
 
-  /** Cartoon motion from velocity: lean and squash while moving; puppets walk with key poses, the rat hops. */
+  /** Cartoon motion from velocity: lean and squash while moving, legs and arms walking with key poses. */
   private animate(a: Actor, b: Body, dt: number, topSpeed: number, mode: string, guardDistance = Infinity) {
     const speed = Math.hypot(b.vx, b.vy);
     const now = this.time.now / 1000 + a.seed;
     const k = Math.min(1, speed / topSpeed);
-    const puppet = a.base === 'rata' ? undefined : this.turn(a, b, mode);
-    const hop = puppet ? 0 : Math.abs(Math.sin(a.phase)) * k; // the rat hops; puppets walk with their legs
-    const bob = puppet ? stride(a.phase / (Math.PI * 2)).bob * k : 0; // hips: low after each footfall, high on the push
+    const puppet = this.turn(a, b, mode);
+    const bob = stride(a.phase / (Math.PI * 2)).bob * k; // hips: low after each footfall, high on the push
     if (a === this.guard) a.right = this.s.guard.side > 0; // the drawing looks where the net goes
     else if (Math.abs(b.vx) > 0.15) a.right = b.vx > 0;
-    let x = px(b.x), angle = (puppet ? 0 : Math.sin(a.phase) * 8 * k) + b.vx * 1.5;
+    let x = px(b.x), angle = b.vx * 1.5;
     const y = px(b.y) + CELL * 0.35;
-    let stretchX = puppet ? 1 - bob * 0.025 : 1 + (1 - hop) * 0.06 * k, stretchY = puppet ? 1 + bob * 0.04 : 1 - (1 - hop) * 0.06 * k;
+    let stretchX = 1 - bob * 0.025, stretchY = 1 + bob * 0.04;
     let tint: number | undefined, head = -bob * 0.05, swing = k, rate = 1, crouch = 0;
     if (mode === 'windup') { // trembles, turns red, lowers the head and paws the ground before charging
       x += Math.sin(this.time.now / 18) * 4;
@@ -499,13 +557,13 @@ export class GameScene extends Phaser.Scene {
       tint = 0xffb0b0;
       [head, swing, rate] = [Math.sin(this.time.now / 70) * 0.3, 1.8, 3];
     } else if (mode === 'dive' && this.s.guard.dive > DIVE_TIME - COIL_TIME) { // anticipation: coils and leans back
-      [stretchX, stretchY, head, swing, crouch] = [1.14, puppet?.knees ? 0.88 : 0.8, 0.25, 0, 1];
+      [stretchX, stretchY, head, swing, crouch] = [1.14, puppet.knees ? 0.88 : 0.8, 0.25, 0, 1];
       angle = a.right ? -14 : 14;
     } else if (mode === 'dive' || mode === 'land') { // drawn with the whole-body pose (drawPose), not the puppet
       if (mode === 'dive' && Math.random() < 0.6) this.dust(x, y);
     } else if (mode === 'crouch') { // squats to put the trap down, then springs back up
       const c = Math.sin((1 - this.s.guard.crouch / CROUCH_TIME) * Math.PI);
-      [stretchX, stretchY, head, swing, crouch] = [1 + 0.1 * c, 1 - (puppet?.knees ? 0.1 : 0.25) * c, 0.35 * c, 0, c];
+      [stretchX, stretchY, head, swing, crouch] = [1 + 0.1 * c, 1 - (puppet.knees ? 0.1 : 0.25) * c, 0.35 * c, 0, c];
     } else if (mode === 'graze') { // nose down, rooting; every few seconds a head shake
       swing = 0;
       head = now % 3 < 0.35 ? Math.sin(now * 40) * 0.25 : 0.45 + Math.sin(now * 11) * 0.08;
@@ -525,14 +583,11 @@ export class GameScene extends Phaser.Scene {
     a.tilt += (angle - a.tilt) * blend;
     [head, angle] = [a.head, a.tilt];
     const t = tint ?? a.tint;
-    a.img?.setTint(t);
-    if (puppet) {
-      this.posePuppet(puppet, a.view, a.phase / (Math.PI * 2), swing, head, crouch, now);
-      for (const j of puppet.joints) j.img.setTint(j.part.far ? shade(t) : t);
-    }
-    a.sprite.setPosition(x, y - hop * CELL * 0.18).setAngle(angle).setDepth(y)
+    this.posePuppet(puppet, a.view, a.phase / (Math.PI * 2), swing, head, crouch, now);
+    for (const j of puppet.joints) j.img.setTint(j.far ? shade(t) : t);
+    a.sprite.setPosition(x, y).setAngle(angle).setDepth(y)
       .setScale(a.sx * stretchX * a.pop * (a.right || a.view !== 'side' ? 1 : -1), a.sy * stretchY * a.pop);
-    a.shadow.setPosition(x, y).setDepth(y - 1).setScale((1 - hop * 0.25) * a.pop);
+    a.shadow.setPosition(x, y).setDepth(y - 1).setScale(a.pop);
     if (a.pose) this.drawPose(a, x, y, mode);
   }
 
@@ -541,7 +596,7 @@ export class GameScene extends Phaser.Scene {
     const [ax, ay] = [Math.abs(b.vx), Math.abs(b.vy)];
     let view = a.view;
     if (mode === 'crouch' || mode === 'dive' || mode === 'land') view = 'side'; // the trap goes to his side; the dive is drawn side-on
-    else if (['walk', 'flee', 'charge', 'tired'].includes(mode) && ax + ay > 0.4) {
+    else if (['walk', 'flee', 'charge', 'tired', 'dash'].includes(mode) && ax + ay > 0.4) {
       if (ay > ax * 1.4) view = b.vy > 0 ? 'front' : 'back';
       else if (ax > ay * 0.9) view = 'side'; // in between: keeps the last one, so diagonals don't flicker
     }
@@ -563,19 +618,23 @@ export class GameScene extends Phaser.Scene {
   private posePuppet(p: Puppet, view: View, u: number, swing: number, head: number, crouch: number, now: number) {
     const lift = -stride(u).bob * Math.min(swing, 1.2) * 5; // all but the legs ride on the hips
     const bend = Math.min(swing, 1.2);
-    for (const { part, c, y0 } of p.joints) {
-      const s = stride(u + (part.phase ?? 0));
+    const flat = view !== 'side';
+    for (const { part, c, y0, phase, sx, sy } of p.joints) {
+      const s = stride(u + phase);
       let deg = 0;
-      if (part.drive === 'head') c.setRotation(head);
+      if (part.drive === 'head') { // side-on it nods; facing the camera it dips instead of tilting
+        if (flat) c.setRotation(head * 0.15).setY(y0 + head * 60);
+        else c.setRotation(head);
+      }
       if (part.drive === 'tail') deg = Math.sin(now * 9) * (10 + 12 * swing);
-      if (part.drive === 'hip') deg = -s.hip * swing - (part.child ? crouch * 35 : 0); // forward is anticlockwise
+      if (part.drive === 'hip') deg = -s.hip * swing - (part.kids ? crouch * 35 : 0); // forward is anticlockwise
       if (part.drive === 'knee') deg = s.knee * bend + crouch * 70;
       if (part.drive === 'shoulder') deg = -s.hip * swing * 0.8;
       if (part.drive === 'elbow') deg = -(10 + Math.max(0, s.hip) * 0.8) * bend;
       if (c.parentContainer === p.root && part.drive !== 'hip') c.y = y0 + lift;
       if (part.drive === 'head' || part.drive === 'body') continue;
-      if (view === 'side') c.setAngle(deg);
-      else c.setAngle(deg * 0.1).setScale(1, 1 - Math.min(0.4, Math.abs(deg) / 160));
+      if (!flat || part.drive === 'tail') c.setAngle(deg);
+      else c.setAngle(deg * 0.1).setScale(sx, sy * (1 - Math.min(0.4, Math.abs(deg) / 160)));
     }
   }
 
