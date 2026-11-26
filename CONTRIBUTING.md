@@ -45,8 +45,9 @@ Los commits van cortos y en el estilo del repo (`feat: …`, `fix: …`, `docs: 
 | `npm run test:rules` | Si tocaste `firestore.rules` (necesita Java 21 y `firebase-tools`) |
 | `npm run test:e2e` | Si tocaste escenas, menús o controles |
 
-`npm install` deja activos los hooks de git del repo, que corren estos checks solos antes de cada commit y push.
-Si algo falla, se arregla: no uses `--no-verify`.
+`npm install` deja activos los hooks de git del repo: corren estos checks solos antes de cada commit y push, y el
+pre-push rechaza cualquier push directo a `main` o `dev` (lo que va ahí entra por PR hacia `dev`). Si algo falla, se
+arregla: no uses `--no-verify`.
 
 ## 5. Abrí el pull request a dev
 
