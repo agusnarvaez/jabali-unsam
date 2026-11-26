@@ -13,7 +13,9 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-jabali \"vitest run --config vitest.rules.config.ts\"",
     "test:e2e": "playwright test",
     "assets": "node scripts/optimize-assets.mjs ../tpgame-losjabali/assets && node scripts/import-art.mjs",
-    "prepush": "npm run typecheck && npm run lint && npm test"
+    "prepush": "npm run typecheck && npm run lint && npm test && npm run check:docs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "firebase": "^13.4.0",

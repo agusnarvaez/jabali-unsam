@@ -1,0 +1,15 @@
+#!/bin/sh
+# Before every push: everything the commit hook checks, plus the Firestore rules tests when the rules changed
+# (they need Java and firebase-tools; CI runs them always, together with the browser tests).
+here=$(dirname "$0")
+[ -d node_modules ] || { echo "pre-push: falta node_modules, corré npm install"; exit 1; }
+echo "pre-push:"
+"$here/run-step" "tipos, lint, tests y documentación" npm run -s prepush || exit 1
+base=$(git rev-parse --abbrev-ref --symbolic-full-name @{upstream} 2>/dev/null || echo origin/main)
+if git diff --name-only "$base"...HEAD 2>/dev/null | grep -qE '^(firestore\.rules|tests/firestore\.rules\.test\.ts)$'; then
+  if command -v firebase >/dev/null 2>&1; then
+    "$here/run-step" "reglas de Firestore" npm run -s test:rules || exit 1
+  else
+    echo "  aviso  cambiaron las reglas de Firestore y no está firebase-tools: las va a probar el CI"
+  fi
+fi

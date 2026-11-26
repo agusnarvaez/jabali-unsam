@@ -1,0 +1,9 @@
+#!/bin/sh
+# Before every commit: types, lint, game rules tests and docs. Fix the cause; don't skip it with --no-verify.
+here=$(dirname "$0")
+[ -d node_modules ] || { echo "pre-commit: falta node_modules, corré npm install"; exit 1; }
+echo "pre-commit:"
+"$here/run-step" "tipos" npm run -s typecheck &&
+"$here/run-step" "lint" npm run -s lint &&
+"$here/run-step" "tests del juego" npm test --silent &&
+"$here/run-step" "documentación" npm run -s check:docs

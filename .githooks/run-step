@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs one check quietly: prints a single line, and the full output only if it fails.
+name="$1"; shift
+log=$(mktemp)
+if "$@" >"$log" 2>&1; then
+  echo "  ok  $name"
+  rm -f "$log"
+else
+  echo "  FALLÓ  $name"
+  cat "$log"
+  rm -f "$log"
+  exit 1
+fi
