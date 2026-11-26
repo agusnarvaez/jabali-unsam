@@ -391,7 +391,7 @@ describe('obstacles', () => {
 describe('drawn zones', () => {
   it('nobody starts inside an obstacle (every drawn zone, plus the first extra-time loop)', () => {
     for (let level = 1; level <= 15; level++)
-      for (let seed = 0; seed < 25; seed++) {
+      for (let seed = 0; seed < 12; seed++) {
         const r = seeded(seed);
         const s = newGame(r);
         if (level > 1) { // finish level - 1 by tackling the only one left

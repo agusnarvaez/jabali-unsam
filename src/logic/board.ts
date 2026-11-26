@@ -104,7 +104,15 @@ const standable = (p: Vec, obstacles: readonly Obstacle[]) => obstacles.every((o
  * A free spot on one edge of the board, as close to the middle of that edge as possible, with room to walk
  * in from it (null if the edge is walled off). Used for the zone exits and for where the guard comes in.
  */
+const edgeCache = new WeakMap<readonly Obstacle[], Map<Side, Vec | null>>(); // zones' obstacle lists never change
 export function edgeSpot(side: Side, obstacles: readonly Obstacle[]): Vec | null {
+  let cached = edgeCache.get(obstacles);
+  if (!cached) edgeCache.set(obstacles, (cached = new Map()));
+  if (!cached.has(side)) cached.set(side, findEdgeSpot(side, obstacles));
+  return cached.get(side)!;
+}
+
+function findEdgeSpot(side: Side, obstacles: readonly Obstacle[]): Vec | null {
   const across = side === 'up' || side === 'down';
   const edge = { left: BOUNDS.minX, right: BOUNDS.maxX, up: BOUNDS.minY, down: BOUNDS.maxY }[side];
   const inward = side === 'left' || side === 'up' ? 1 : -1;
