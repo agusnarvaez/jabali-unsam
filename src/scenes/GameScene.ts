@@ -1,15 +1,17 @@
 import * as Phaser from 'phaser';
 import { CELL, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, GUARD_SPEED, LIVES, MAX_TRAPS, STEP, TACKLE_DISTANCE } from '../config';
-import type { Vec } from '../logic/board';
+import { edgeSpot, type Side, type Vec } from '../logic/board';
 import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState } from '../logic/rules';
 import type { Rng } from '../logic/rng';
-import { zoneFor } from '../story';
+import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
 import { COLORS, fit, isMuted, soundButton, textButton, textStyle, toggleMute } from './ui';
 
 const px = (v: number) => v * CELL;
 const RATA_SIZE = [CELL * 0.95, CELL * 0.8] as const;
 const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
+const points = (pts: number[][]) => pts.map(([x, y]) => new Phaser.Math.Vector2(x, y));
+const ARROW = points([[30, 0], [-6, -30], [-6, -12], [-34, -12], [-34, 12], [-6, 12], [-6, 30]]);
 
 /**
  * Cut-out puppets. Each piece: texture, its top-left in the original sheet (art/*-partes.png, loaded at 1/4 scale),
@@ -69,6 +71,12 @@ export class GameScene extends Phaser.Scene {
   private actors = new Map<number, Actor>();
   private trapSprites: Phaser.GameObjects.Image[] = [];
   private aim!: Phaser.GameObjects.Graphics; // where a dive would land; lights up when an animal is in the way
+  private vehicleSprite?: Phaser.GameObjects.Image;
+  private laneWarn!: Phaser.GameObjects.Graphics; // the lane blinks before the train or the Tornabús comes
+  private exitArrow!: Phaser.GameObjects.Graphics; // shows the way out once the zone is clear
+  private minimap!: Phaser.GameObjects.Container;
+  private minimapDots!: Phaser.GameObjects.Graphics;
+  private minimapLabel!: Phaser.GameObjects.Text;
   private powerUpSprite?: Phaser.GameObjects.Text;
   private hearts: Phaser.GameObjects.Image[] = [];
   private stock: Phaser.GameObjects.Image[] = [];
@@ -92,6 +100,12 @@ export class GameScene extends Phaser.Scene {
     this.add.rectangle(0, 0, width, CELL, 0x000000, 0.8).setOrigin(0).setDepth(1000);
 
     this.aim = this.add.graphics();
+    this.laneWarn = this.add.graphics().setDepth(5);
+    this.vehicleSprite = undefined;
+    this.exitArrow = this.add.graphics().setDepth(1500).setVisible(false)
+      .fillStyle(0xe8a33d).lineStyle(5, 0x000000)
+      .fillPoints(ARROW, true).strokePoints(ARROW, true);
+    this.buildMinimap();
     this.trapSprites = Array.from({ length: MAX_TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
     this.guard = this.makeActor('guardia');
     this.guard.pop = 1;
@@ -157,7 +171,7 @@ export class GameScene extends Phaser.Scene {
   private control(c: Control) {
     if (this.overlay?.name === 'intro') return this.closeOverlay(); // any input dismisses the zone intro
     if (this.overlay || this.s.over) return;
-    if (c === 'trap') this.handle(dropTrap(this.s, this.rng));
+    if (c === 'trap') this.handle(dropTrap(this.s));
     if (c === 'tackle') this.handle(tackle(this.s));
   }
 
@@ -206,6 +220,7 @@ export class GameScene extends Phaser.Scene {
     this.openOverlay('intro', items);
     this.syncWorld();
     this.updateHud();
+    this.refreshMinimap();
   }
 
   // ---------- events ----------
@@ -223,6 +238,16 @@ export class GameScene extends Phaser.Scene {
       }
       if (ev.type === 'powerUpTaken') this.floatText(this.guard.sprite.x, this.guard.sprite.y - 60, ev.kind === 'mate' ? '+15 s' : '+1 TRAMPA', COLORS.accent);
       if (ev.type === 'levelUp') this.onLevelUp();
+      if (ev.type === 'zoneCleared') this.onCleared(ev.side);
+      if (ev.type === 'vehicleWarn') {
+        const fromLeft = ev.vehicle.dir > 0;
+        this.floatText(fromLeft ? 110 : this.scale.width - 110, px(ev.vehicle.y) - 20, ev.vehicle.kind === 'train' ? '¡TREN!' : '¡TORNABÚS!', COLORS.danger);
+      }
+      if (ev.type === 'runOver') {
+        this.cameras.main.shake(250, 0.015);
+        this.sound.play('grito', { volume: 0.5, rate: 0.6 });
+        this.floatText(this.guard.sprite.x, this.guard.sprite.y - 70, '¡PIIIII!', COLORS.danger);
+      }
       if (ev.type === 'lifeLost') {
         this.cameras.main.shake(300, 0.01);
         this.banner('¡SE ACABÓ EL TIEMPO!', COLORS.danger);
@@ -244,10 +269,33 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: a.sprite, scale: 0, angle: 360, duration: 300, ease: 'Back.easeIn', onComplete: () => a.sprite.destroy() });
   }
 
+  /** Everyone caught: the exit opens; an arrow on that edge shows the way to the next zone. */
+  private onCleared(side: Side) {
+    this.banner('¡ZONA LIMPIA!', COLORS.accent);
+    const spot = edgeSpot(side, this.s.obstacles);
+    if (spot) {
+      const inward = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }[side];
+      const angle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[side];
+      const x = px(spot.x) + inward[0] * 45, y = px(spot.y) + inward[1] * 45;
+      this.exitArrow.setPosition(x, y).setRotation(angle).setVisible(true).setAlpha(1);
+      this.tweens.add({ targets: this.exitArrow, x: x - inward[0] * 15, y: y - inward[1] * 15, yoyo: true, repeat: -1, duration: 350 });
+    }
+    this.refreshMinimap();
+  }
+
+  /** Walked out through the exit: quick fade, then the next zone (its intro card pauses the game). */
   private onLevelUp() {
+    this.tweens.killTweensOf(this.exitArrow);
+    this.exitArrow.setVisible(false);
     this.actors.forEach((a) => { a.sprite.destroy(); a.shadow.destroy(); }); // old ids belong to the previous level
     this.actors.clear();
-    this.time.delayedCall(450, () => this.startZone()); // let the last catch animation play
+    this.vehicleSprite?.destroy();
+    this.vehicleSprite = undefined;
+    this.cameras.main.fadeOut(140, 0, 0, 0);
+    this.cameras.main.once('camerafadeoutcomplete', () => {
+      this.startZone();
+      this.cameras.main.fadeIn(220, 0, 0, 0);
+    });
   }
 
   private onGameOver() {
@@ -324,6 +372,76 @@ export class GameScene extends Phaser.Scene {
     }
     const p = this.s.powerUp;
     if (p && p.ttl < 3) this.powerUpSprite?.setAlpha(Math.floor(p.ttl * 4) % 2 ? 0.3 : 1); // blink before expiring
+    this.drawVehicle();
+    // The minimap fades out of the way when the guard walks under it.
+    const m = this.minimap, gx = this.guard.sprite.x, gy = this.guard.sprite.y;
+    m.setAlpha(gx > m.x - 40 && gy > m.y - 60 ? 0.25 : 0.92);
+  }
+
+  /** The train or the Tornabús: its lane blinks during the warning, then it drives across kicking up dust. */
+  private drawVehicle() {
+    const v = this.s.vehicle;
+    this.laneWarn.clear();
+    if (!v) {
+      this.vehicleSprite?.destroy();
+      this.vehicleSprite = undefined;
+      return;
+    }
+    const tex = v.kind === 'bus' ? 'tornabus' : v.variant ? 'tecnotren' : 'tren-mitre';
+    if (this.vehicleSprite?.texture.key !== tex) {
+      this.vehicleSprite?.destroy();
+      this.vehicleSprite = this.add.image(0, 0, tex).setOrigin(0.5, 0.95);
+    }
+    const img = this.vehicleSprite!;
+    const ground = px(v.y + 0.6); // its wheels run along the far edge of the lane
+    const bob = v.kind === 'bus' ? Math.sin(this.time.now / 70) * 1.5 : Math.sin(this.time.now / 40) * 0.8;
+    img.setScale(px(v.length) / img.width).setFlipX(v.dir < 0).setPosition(px(v.x), ground + bob).setDepth(ground).setVisible(v.warn <= 0);
+    if (v.warn > 0) {
+      const on = Math.floor(this.time.now / 150) % 2 === 0;
+      this.laneWarn.fillStyle(0xf25c54, on ? 0.35 : 0.1).fillRect(0, px(v.y - 0.6), this.scale.width, px(1.2));
+    } else if (Math.random() < 0.35) this.dust(px(v.x - (v.dir * v.length) / 2), ground);
+  }
+
+  // ---------- minimap ----------
+
+  private static readonly MAP = { w: 300, h: 96, pad: 10 };
+
+  /** A small drawing of Campus Miguelete (a long strip along the Mitre tracks) with every zone of the walk. */
+  private buildMinimap() {
+    const { w, h, pad } = GameScene.MAP;
+    const iw = w - pad * 2, ih = h - pad * 2 - 12;
+    const at = (x: number, y: number) => ({ x: pad + x * iw, y: pad + 12 + y * ih });
+    const shape = points([[0.02, 0.55], [0.08, 0.22], [0.6, 0.16], [0.86, 0.06], [0.99, 0.1], [0.97, 0.98], [0.04, 0.98]].map(([x, y]) => [at(x, y).x, at(x, y).y]));
+    const g = this.add.graphics()
+      .fillStyle(COLORS.panel, 0.85).fillRoundedRect(0, 0, w, h, 10).lineStyle(2, 0xe8a33d, 0.8).strokeRoundedRect(0, 0, w, h, 10)
+      .fillStyle(0x6d8f3a, 0.9).fillPoints(shape, true).lineStyle(1, 0x2b3a14).strokePoints(shape, true)
+      .lineStyle(3, 0x5a5048).lineBetween(at(0.04, 0.12).x, at(0.04, 0.12).y, at(0.6, 0.06).x, at(0.6, 0.06).y)
+      .lineBetween(at(0.6, 0.06).x, at(0.6, 0.06).y, at(0.99, -0.02).x, at(0.99, -0.02).y); // Mitre tracks
+    this.minimapDots = this.add.graphics();
+    this.minimapLabel = this.add.text(pad, 6, '', textStyle(9, COLORS.accent));
+    this.minimap = this.add.container(this.scale.width - w - 12, this.scale.height - h - 12, [g, this.minimapDots, this.minimapLabel]).setDepth(1400);
+  }
+
+  private refreshMinimap() {
+    const { w, h, pad } = GameScene.MAP;
+    const iw = w - pad * 2, ih = h - pad * 2 - 12;
+    const at = (m: { x: number; y: number }) => ({ x: pad + m.x * iw, y: pad + 12 + m.y * ih });
+    const here = (this.s.level - 1) % CAMPUS.length, lap = Math.floor((this.s.level - 1) / CAMPUS.length);
+    const d = this.minimapDots.clear();
+    // the way walked so far, then every stop: done (orange), here (white), still ahead (grey)
+    d.lineStyle(2, 0xe8a33d, 0.9);
+    for (let i = 1; i <= (lap ? CAMPUS.length - 1 : here); i++) d.lineBetween(at(CAMPUS[i - 1].map).x, at(CAMPUS[i - 1].map).y, at(CAMPUS[i].map).x, at(CAMPUS[i].map).y);
+    CAMPUS.forEach((z, i) => {
+      const p = at(z.map);
+      if (i === here) d.fillStyle(0xffffff).fillCircle(p.x, p.y, 6).lineStyle(2, 0x000000).strokeCircle(p.x, p.y, 6);
+      else d.fillStyle(lap || i < here ? 0xe8a33d : 0x9a9a9a).fillCircle(p.x, p.y, lap || i < here ? 4 : 3);
+    });
+    if (this.s.cleared) { // dashed hint toward the next stop
+      const a = at(CAMPUS[here].map), b = at(CAMPUS[(here + 1) % CAMPUS.length].map);
+      d.lineStyle(2, 0xffffff, 0.9);
+      for (let t = 0; t < 1; t += 0.2) d.lineBetween(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.x + (b.x - a.x) * (t + 0.1), a.y + (b.y - a.y) * (t + 0.1));
+    }
+    this.minimapLabel.setText(zoneFor(this.s.level).name.toUpperCase());
   }
 
   /** Cartoon motion from velocity: lean and squash while moving; puppets swing legs and arms, the rat hops. */

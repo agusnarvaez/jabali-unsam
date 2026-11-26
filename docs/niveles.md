@@ -12,7 +12,7 @@ Estado: **hecho** = fondo y obstáculos integrados; **fotos** = hay referencias 
 | # | Lugar | Qué lo hace distinto | Mecánica propia | Estado |
 |---|---|---|---|---|
 | 1 | Patio del Tornavía | Anillo cerrado, foso de la tornamesa, gradas | El foso parte el patio en dos | hecho (fondo-1) |
-| 2 | Vías del Mitre y estación Miguelete | Franja de vías que cruza todo el nivel | **Tren**: cada tanto pasa por las vías; asusta a los animales y si te agarra te tira | hecho (fondo-vias; el tren falta) |
+| 2 | Vías del Mitre y estación Miguelete | Franja de vías que cruza todo el nivel | **Tren**: cada tanto pasa por las vías; asusta a los animales y si te agarra te tira | hecho (fondo-vias, con tren) |
 | 3 | Vagones y restos ferroviarios | Vagones largos que cortan el espacio | **Escondites**: los animales se meten en los vagones y no se ven hasta que te acercás | faltan fotos |
 | 4 | Auditorio Tanque y MicroLab | Dos edificios redondos | Sirven para acorralar | hecho (fondo-2) |
 | 5 | Rectorado y explanada del mástil | Plaza abierta, casi sin obstáculos | Difícil acorralar: hay que usar trampas | hecho (fondo-rectorado) |
@@ -44,7 +44,7 @@ Epílogo posible: calle Francia y el mural del jabalí (falta foto del mural).
 
 ## Mecánicas nuevas que piden estos niveles
 
-1. **Tren** (nivel 2): franja peligrosa que se activa cada N segundos con aviso. Unas 2 h.
+1. **Tren** (nivel 2): hecho. También el **Tornabús** en Rectorado, TDA, Aulario y Ciencias Sociales.
 2. **Terreno** (nivel 16): zonas que cambian la velocidad (arena lenta, césped rápido). Unas 2 h.
 3. **Escondites** (nivel 3, también arbustos): animales invisibles adentro hasta que el guardia se acerca. Unas 2 h.
 4. **Choripán** (nivel 7): carnada que atrae a los animales cercanos. Unas 2 h.

@@ -20,6 +20,8 @@ const HOW_TO = [
   'Huyen si te acercás. Acorralados, embisten:',
   'esquivalos y tacleálos cuando se cansan.',
   'Si errás el tacle, quedás en el piso.',
+  'Zona limpia: seguí la flecha a la próxima.',
+  'Ojo con el tren y el Tornabús.',
   'Atrapar seguido suma COMBO (hasta x4).',
   'MATE: +15 s   CREDENCIAL: +1 trampa',
   'Si el reloj llega a 0 perdés una vida.',

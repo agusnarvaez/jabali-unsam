@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   CATCH_POINTS, CHARGE_WINDUP, DIVE_TIME, LAND_TIME, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, MAX_TRAPS, POWERUP_EVERY,
-  POWERUP_TTL, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS,
+  POWERUP_TTL, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS, RUN_OVER_STUN, VEHICLES,
 } from '../config';
-import { BOUNDS, dist, gap, inBounds, type Obstacle } from './board';
+import { BOUNDS, OPPOSITE, dist, edgeSpot, gap, inBounds, type Obstacle } from './board';
 import { seeded } from './rng';
-import { dropTrap, makeEnemy, newGame, step, tackle, trapsLeft, type GameEvent, type GameState } from './rules';
+import { CAMPUS } from '../story';
+import { dropTrap, leaveZone, makeEnemy, newGame, step, tackle, trapsLeft, type GameEvent, type GameState } from './rules';
 
 const rng = () => seeded(42);
 /** A level-1 game on an empty board (no zone obstacles), guard in the middle, so each test sets up its own scene. */
@@ -134,16 +135,17 @@ describe('tackling', () => {
     expect(tackle(s)).toEqual([{ type: 'dive' }]);
   });
 
-  it('catching the last one levels up: N jabalíes + N/3 ratas, traps back in stock', () => {
+  it('catching the last one clears the zone; walking out leads to the next: N jabalíes + N/3 ratas, traps back', () => {
     const r = rng();
     const s = game(r);
     s.level = 5;
     s.enemies = [];
-    dropTrap(s, r);
+    dropTrap(s);
     s.guard.crouch = 0;
     s.enemies = [ahead(s, 0, 0.5)];
-    const ev = dive(s, r, STEP);
-    expect(ev).toContainEqual({ type: 'levelUp', level: 6 });
+    expect(dive(s, r, STEP)).toContainEqual({ type: 'zoneCleared', side: s.exit });
+    expect(s.cleared).toBe(true);
+    expect(leaveZone(s, r)).toEqual([{ type: 'levelUp', level: 6 }]);
     expect(s.enemies.filter((e) => e.kind === 'jabali')).toHaveLength(6);
     expect(s.enemies.filter((e) => e.kind === 'rata')).toHaveLength(2);
     expect(trapsLeft(s)).toBe(TRAPS);
@@ -172,19 +174,19 @@ describe('traps', () => {
     const r = rng();
     const s = game(r);
     s.enemies = [];
-    expect(dropTrap(s, r)[0]).toMatchObject({ type: 'trapPlaced', trap: { x: s.guard.x + 0.9, y: s.guard.y } });
+    expect(dropTrap(s)[0]).toMatchObject({ type: 'trapPlaced', trap: { x: s.guard.x + 0.9, y: s.guard.y } });
     const x = s.guard.x;
     run(s, 0.2, { x: 1, y: 0 });
     expect(s.guard.x).toBe(x); // crouching: can't walk
     run(s, 0.3);
-    expect(dropTrap(s, r)).toEqual([]); // same spot
+    expect(dropTrap(s)).toEqual([]); // same spot
     run(s, 0.8, { x: 0, y: 1 });
-    dropTrap(s, r);
+    dropTrap(s);
     run(s, 0.8, { x: 0, y: 1 });
-    dropTrap(s, r);
+    dropTrap(s);
     expect(trapsLeft(s)).toBe(0);
     run(s, 0.8, { x: 0, y: 1 });
-    expect(dropTrap(s, r)).toEqual([]);
+    expect(dropTrap(s)).toEqual([]);
   });
 
   it('catches an enemy that walks in and returns to stock', () => {
@@ -196,7 +198,7 @@ describe('traps', () => {
     freeze(s);
     s.enemies[1].mode = 'tired'; // the parked one stays put
     s.enemies[1].timer = Infinity;
-    dropTrap(s, r); // at x = 2.9
+    dropTrap(s); // at x = 2.9
     s.guard.x = BOUNDS.minX; // step back, out of the flee radius
     s.guard.y = BOUNDS.minY;
     const ev = run(s, 5, NONE, r);
@@ -304,7 +306,8 @@ describe('power-ups', () => {
     }
     expect(s.traps).toHaveLength(MAX_TRAPS);
     Object.assign(s.enemies[0], { x: s.guard.x + 0.5, y: s.guard.y });
-    dive(s, r, STEP); // catches the only jabalí -> level 2
+    dive(s, r, STEP); // catches the only jabalí
+    leaveZone(s, r); // on to level 2
     expect(s.traps).toHaveLength(TRAPS);
   });
 });
@@ -317,6 +320,7 @@ describe('score plausibility (mirrors firestore.rules)', () => {
       const e = s.enemies.find((x) => !x.caught)!;
       Object.assign(s.guard, { x: e.x - 0.5, y: e.y, face: { x: 1, y: 0 }, stun: 0, dive: 0, land: 0, crouch: 0 });
       dive(s, r, STEP);
+      leaveZone(s, r);
       expect(s.score).toBeLessThan(SCORE_CAP_FACTOR * s.level * (s.level + 1));
       expect(s.score % 20).toBe(0);
     }
@@ -380,7 +384,7 @@ describe('obstacles', () => {
     const s = game(r);
     s.obstacles = [{ kind: 'circle', x: s.guard.x + 1.2, y: s.guard.y, r: 0.5 }];
     s.enemies = [];
-    expect(dropTrap(s, r)).toEqual([]);
+    expect(dropTrap(s)).toEqual([]);
   });
 });
 
@@ -395,10 +399,94 @@ describe('drawn zones', () => {
           s.enemies = [makeEnemy(0, 'jabali', { x: s.guard.x + 0.5, y: s.guard.y })];
           Object.assign(s.guard, { face: { x: 1, y: 0 } });
           dive(s, r, STEP);
+          leaveZone(s, r);
           expect(s.level).toBe(level);
         }
         expect(s.obstacles.length).toBeGreaterThan(0);
         for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.2);
       }
+  });
+});
+
+describe('walking across the campus', () => {
+  it('every zone has an open exit toward the next one and a way in from the previous', () => {
+    for (let level = 1; level <= CAMPUS.length; level++) {
+      const s = newGame(seeded(level));
+      s.level = level - 1 || 1;
+      s.enemies = [];
+      if (level > 1) {
+        s.cleared = true;
+        leaveZone(s, seeded(level));
+      }
+      expect(edgeSpot(s.exit, s.obstacles)).not.toBeNull();
+      if (level > 1) for (const o of s.obstacles) expect(gap(o, s.guard)).toBeGreaterThan(0.2); // came in on free ground
+    }
+  });
+
+  it('the clock stops once the zone is clear; reaching the exit edge enters the next zone from the opposite side', () => {
+    const r = rng();
+    const s = game(r);
+    s.enemies = [ahead(s, 0, 0.5)];
+    dive(s, r, STEP);
+    expect(s.cleared).toBe(true);
+    const clock = s.clock;
+    run(s, 2, NONE, r);
+    expect(s.clock).toBe(clock);
+    const exit = s.exit;
+    const dir = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, up: { x: 0, y: -1 }, down: { x: 0, y: 1 } }[exit];
+    let ev: GameEvent[] = []; // empty board: walk straight to that edge
+    for (let t = 0; t < 8 && !ev.length; t += STEP) ev = step(s, dir, STEP, r).filter((e) => e.type === 'levelUp');
+    expect(ev).toEqual([{ type: 'levelUp', level: 2 }]);
+    expect(s.cleared).toBe(false);
+    const door = edgeSpot(OPPOSITE[exit], s.obstacles)!;
+    expect(dist(s.guard, door)).toBeLessThan(1.5);
+  });
+});
+
+describe('vehicles', () => {
+  const onTracks = (r: ReturnType<typeof seeded>) => {
+    const s = game(r);
+    s.enemies = [];
+    keepLevelAlive(s, 50);
+    s.lanes = [{ kind: 'train', y: 9 }];
+    s.nextVehicle = 0;
+    return s;
+  };
+
+  it('a train warns first, then crosses the whole zone and leaves', () => {
+    const r = rng();
+    const s = onTracks(r);
+    s.guard.y = 3;
+    expect(types(step(s, NONE, STEP, r))).toContain('vehicleWarn');
+    const x = s.vehicle!.x;
+    run(s, VEHICLES.train.warn * 0.9, NONE, r);
+    expect(s.vehicle!.x).toBe(x); // still waiting
+    run(s, 4, NONE, r);
+    expect(s.vehicle).toBeNull();
+    expect(s.nextVehicle).toBeGreaterThan(0);
+  });
+
+  it('it knocks down a guard standing on its lane and pushes him off it', () => {
+    const r = rng();
+    const s = onTracks(r);
+    s.guard.y = 9;
+    const ev = run(s, 4, NONE, r);
+    expect(types(ev)).toContain('runOver');
+    expect(Math.abs(s.guard.y - 9)).toBeGreaterThan(0.9);
+    expect(RUN_OVER_STUN).toBeGreaterThan(1);
+  });
+
+  it('animals get out of its way and nobody is left on the lane', () => {
+    const r = rng();
+    const s = onTracks(r);
+    s.guard.y = 2;
+    s.enemies.push(...[2, 5, 8, 11].map((x, i) => ({ ...makeEnemy(i + 1, 'jabali', { x, y: 9 }), mode: 'graze' as const, timer: 99 })));
+    run(s, VEHICLES.train.warn + 0.1, NONE, r);
+    for (let t = 0; t < 2; t += STEP) {
+      step(s, NONE, STEP, r);
+      const v = s.vehicle;
+      if (!v) break;
+      for (const e of s.enemies) if (Math.abs(e.x - v.x) < v.length / 2) expect(Math.abs(e.y - v.y)).toBeGreaterThan(0.6);
+    }
   });
 });

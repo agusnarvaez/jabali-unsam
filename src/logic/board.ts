@@ -93,3 +93,28 @@ export function pushOut(b: Vec & { vx: number; vy: number }, o: Obstacle, bounce
   return true;
 }
 const scaleV = (v: Vec, k: number): Vec => ({ x: v.x * k, y: v.y * k });
+
+export type Side = 'left' | 'right' | 'up' | 'down';
+export const OPPOSITE: Record<Side, Side> = { left: 'right', right: 'left', up: 'down', down: 'up' };
+
+/** True if a body standing at `p` touches no obstacle. */
+const standable = (p: Vec, obstacles: readonly Obstacle[]) => obstacles.every((o) => gap(o, p) >= BODY_RADIUS);
+
+/**
+ * A free spot on one edge of the board, as close to the middle of that edge as possible, with room to walk
+ * in from it (null if the edge is walled off). Used for the zone exits and for where the guard comes in.
+ */
+export function edgeSpot(side: Side, obstacles: readonly Obstacle[]): Vec | null {
+  const across = side === 'up' || side === 'down';
+  const edge = { left: BOUNDS.minX, right: BOUNDS.maxX, up: BOUNDS.minY, down: BOUNDS.maxY }[side];
+  const inward = side === 'left' || side === 'up' ? 1 : -1;
+  const [lo, hi] = across ? [BOUNDS.minX, BOUNDS.maxX] : [BOUNDS.minY, BOUNDS.maxY];
+  let best: Vec | null = null;
+  for (let t = lo; t <= hi; t += 0.1) {
+    const at = (d: number): Vec => (across ? { x: t, y: edge + inward * d } : { x: edge + inward * d, y: t });
+    if (!standable(at(0), obstacles) || !standable(at(0.8), obstacles)) continue;
+    const mid = (lo + hi) / 2;
+    if (!best || Math.abs(t - mid) < Math.abs((across ? best.x : best.y) - mid)) best = at(0);
+  }
+  return best;
+}

@@ -37,5 +37,9 @@ const poses = { dive: { left: 156, top: 20, width: 1173, height: 569 }, land: { 
 for (const [name, box] of Object.entries(poses))
   await webp(sharp('art/guardia-tacle.png').extract(box).resize({ width: 300 })).toFile(`${out}/guardia-${name}.webp`);
 
+// Vehicles that cross some zones (drawn side-on, facing right).
+for (const key of ['tren-mitre', 'tecnotren', 'tornabus'])
+  if (existsSync(`art/${key}.png`)) await webp(sharp(`art/${key}.png`).trim().resize({ height: 220 })).toFile(`${out}/${key}.webp`);
+
 // Menu illustration, cropped to the screen.
 if (existsSync('art/menu.png')) await sharp('art/menu.png').resize(1125, 900, { fit: 'cover' }).webp({ quality: 80 }).toFile(`${out}/menu.webp`);

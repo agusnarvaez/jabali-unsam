@@ -54,3 +54,12 @@ export const MATE_SECONDS = 15; // mate: +15 s on the clock
 export const MAX_TRAPS = 5; // credencial: +1 trap for this level, up to 5
 // Firestore plausibility cap (mirrored in firestore.rules): score < SCORE_CAP_FACTOR × L × (L + 1).
 export const SCORE_CAP_FACTOR = 14 * COMBO_MAX;
+
+// Vehicles: the Mitre train on the tracks and the Tornabús on some paths. A warning, then they cross the zone.
+export const VEHICLES = {
+  train: { speed: 11, length: 5.4, warn: 1.8, every: [10, 18] },
+  bus: { speed: 4.5, length: 3.0, warn: 1.2, every: [16, 28] },
+} as const;
+export const VEHICLE_HALF_WIDTH = 0.6; // half its size across the lane
+export const RUN_OVER_STUN = 1.3;
+export const SCARE_DISTANCE = 2.5; // animals this close to a moving vehicle get out of the way

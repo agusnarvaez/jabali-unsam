@@ -28,6 +28,8 @@ Cada nivel es una zona del campus y el último es la salida a la calle Francia, 
 | Enemigos | Nivel N: N jabalíes + N/3 ratas. Nunca aparecen a menos de 3 celdas tuyas | `startLevel` |
 | Movimiento enemigo | Jabalí: cada uno con su ritmo y tamaño; deambula a distintas velocidades, se frena a hozar, levanta la cabeza si te ve y huye si te acercás; acorralado contra una pared se pone rojo, embiste y te tira 1 s; después queda cansado (momento de atraparlo). Rata: corre y hace piques cortos | `stepJabali`, `stepRata` |
 | Atrapar | Tacle (Espacio / TACLEAR): te tirás de palomita hacia donde venías caminando (~2,5 celdas) y atrapás lo que toques en el aire; si errás quedás 0,75 s en el piso. O que pise una trampa. +20 puntos y +2 s (tope 140 s). Tocarlo no alcanza | `tackle`, `resolveContacts` |
+| Zonas | Atrapás a todos y la zona queda limpia: el reloj se frena, aparece una flecha en el borde que lleva a la zona siguiente y caminás hasta ahí. Entrás a la próxima por el borde opuesto. Minimapa del campus abajo a la derecha | `leaveZone`, `edgeSpot`, `src/story.ts` (`map`) |
+| Vehículos | En las Vías pasa el tren (Mitre o Tecnotren) y por algunos caminos el Tornabús. Antes parpadea el carril. Si te agarra quedás tirado 1,3 s; los animales se apartan | `stepVehicle`, `lanes` en `src/story.ts` |
 | Reloj | 140 s por nivel. Si llega a 0 perdés una vida y vuelve a 140 | `step` |
 | Vidas | 3. Sin vidas, game over | `step` |
 | Nivel 20+ | El campus se convierte en Mordor | `GameScene` |
