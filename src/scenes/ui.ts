@@ -12,6 +12,29 @@ export function fit<T extends Phaser.GameObjects.Image>(img: T, w: number, h: nu
   return img.setScale(Math.min(w / img.width, h / img.height));
 }
 
+/**
+ * A 3:2 illustration on the 5:4 screen: whole at the bottom, over a blurred darker copy that fills the band on top.
+ * `gray` turns both black and white (game over). Returns the band height, where titles go.
+ */
+export function wholeArt(scene: Phaser.Scene, key: string, gray = false) {
+  const { width, height } = scene.scale;
+  const webgl = scene.renderer.type === Phaser.WEBGL;
+  const bg = scene.add.image(width / 2, height / 2, key);
+  bg.setScale(1.05 * Math.max(width / bg.width, height / bg.height)).setTint(0x8a8a8a);
+  const art = fit(scene.add.image(width / 2, height, key).setOrigin(0.5, 1), width, height);
+  if (webgl) bg.enableFilters().filters!.internal.addBlur(1, 2, 2, 2);
+  if (gray && webgl) for (const img of [bg, art]) img.enableFilters().filters!.internal.addColorMatrix().colorMatrix.grayscale(1);
+  else if (gray) art.setTint(0x999999); // canvas renderer: no filters, just darker
+  return { band: height - art.displayHeight };
+}
+
+/**
+ * The drawing of the real tackle of 14/6/2018 (art/hecho.png), loaded by the scenes that show it. Until that file
+ * exists the load fails quietly and they use the menu illustration instead.
+ */
+export const loadHecho = (scene: Phaser.Scene) => scene.load.image('hecho', 'assets/hecho.webp');
+export const hechoKey = (scene: Phaser.Scene) => (scene.textures.exists('hecho') ? 'hecho' : 'menu');
+
 /** Clickable text that also highlights on hover. */
 export function textButton(scene: Phaser.Scene, x: number, y: number, label: string, onClick: () => void, size = 24) {
   const t = scene.add.text(x, y, label, textStyle(size)).setOrigin(0.5).setInteractive({ useHandCursor: true });

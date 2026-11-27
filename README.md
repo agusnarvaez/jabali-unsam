@@ -62,7 +62,7 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 - `src/story.ts`: las zonas del campus en orden (`CAMPUS`): fondo, obstáculos calcados, posición en el minimapa,
   carriles del tren o el Tornabús y el texto de cada una.
 - `src/config.ts`: todos los números del juego (tiempo, puntos, vidas, velocidades, vehículos).
-- `src/ui/`: controles táctiles (DOM) y los diálogos de login y de COLABORAR.
+- `src/ui/`: controles táctiles (DOM) y los diálogos de login y de SUMÁ CÓDIGO O ARTE.
 - `src/firebase/`: auth, apodos y ranking.
 - `scripts/import-art.mjs`: pasa el arte de `art/` (personajes por partes, fondos, vehículos) a `public/assets`.
 - `scripts/optimize-assets.mjs`: pasa los assets del TP original a WebP y genera los íconos.
@@ -78,7 +78,7 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 
 Cómo sumarse y cómo se trabaja (ramas desde `dev`, PR a `dev`, checks): [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Los pedidos del botón COLABORAR quedan en Firestore (`contributors`). Para verlos e invitar al repo (con `gh` y
+Los pedidos del botón SUMÁ CÓDIGO O ARTE quedan en Firestore (`contributors`). Para verlos e invitar al repo (con `gh` y
 `gcloud` logueados como dueño):
 
 ```powershell

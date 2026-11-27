@@ -18,14 +18,14 @@
     <main id="game"></main>
 
     <!-- Memories of the story in the side bands of wide screens (style.css hides them when there is no room).
-         The photos come from art/polaroid-N.png (scripts/import-art.mjs). -->
+         The photos come from art/polaroid-N.png (scripts/import-art.mjs); until one exists it shows "not developed yet". -->
     <aside class="polaroids left" aria-hidden="true">
-      <figure class="polaroid"><img src="/assets/polaroid-1.webp" alt="" /><figcaption>14/6/2018. Casi lo agarro.</figcaption></figure>
-      <figure class="polaroid"><img src="/assets/polaroid-3.webp" alt="" /><figcaption>Tornavías, 17 h: por acá entró.</figcaption></figure>
+      <figure class="polaroid"><div class="foto" style="--foto: url(/assets/polaroid-1.webp)"></div><figcaption>Primer avistaje, junto al arroyo.</figcaption></figure>
+      <figure class="polaroid"><div class="foto" style="--foto: url(/assets/polaroid-3.webp)"></div><figcaption>Lo buscamos por todo el campus.</figcaption></figure>
     </aside>
     <aside class="polaroids right" aria-hidden="true">
-      <figure class="polaroid"><img src="/assets/polaroid-2.webp" alt="" /><figcaption>El sospechoso. No quiso selfie.</figcaption></figure>
-      <figure class="polaroid"><img src="/assets/polaroid-4.webp" alt="" /><figcaption>Comedor: las ratas se sumaron al lío.</figcaption></figure>
+      <figure class="polaroid"><div class="foto" style="--foto: url(/assets/polaroid-2.webp)"></div><figcaption>Selfie del turno. Mirá quién se coló.</figcaption></figure>
+      <figure class="polaroid"><div class="foto" style="--foto: url(/assets/polaroid-4.webp)"></div><figcaption>Fin del turno: tregua.</figcaption></figure>
     </aside>
 
     <div id="controls" aria-label="Controles táctiles">
@@ -67,7 +67,7 @@
 
     <dialog id="contribute">
       <form method="dialog" id="contribute-form">
-        <h2>Colaborá</h2>
+        <h2>Sumá código o arte</h2>
         <p>El código del juego está en GitHub. Si querés sumar niveles, arte o código, dejá tu usuario de GitHub y te
           mandamos una invitación al repo.</p>
         <label>Usuario de GitHub
