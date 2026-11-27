@@ -1,54 +1,26 @@
 import * as Phaser from 'phaser';
-import { CELL, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, GUARD_SPEED, LIVES, MAX_TRAPS, STEP, TACKLE_DISTANCE } from '../config';
+import { CELL, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, MAX_TRAPS, STEP, TACKLE_DISTANCE } from '../config';
 import { edgeSpot, type Side, type Vec } from '../logic/board';
+import { stride } from '../logic/gait';
 import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState } from '../logic/rules';
 import type { Rng } from '../logic/rng';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
+import { buildPuppet, posePuppet, RIGS, shade, type Puppet, type Rig, type View } from './puppet';
 import { COLORS, fit, isMuted, soundButton, textButton, textStyle, toggleMute } from './ui';
 
 const px = (v: number) => v * CELL;
-const RATA_SIZE = [CELL * 0.95, CELL * 0.8] as const;
 const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
 const points = (pts: number[][]) => pts.map(([x, y]) => new Phaser.Math.Vector2(x, y));
 const ARROW = points([[30, 0], [-6, -30], [-6, -12], [-34, -12], [-34, 12], [-6, 12], [-6, 30]]);
 
-/**
- * Cut-out puppets. Each piece: texture, its top-left in the original sheet (art/*-partes.png, loaded at 1/4 scale),
- * the pivot it turns around (fraction of its size), and what it does: swing (legs/arms, with a phase and amount),
- * head (nods) or body (bounces). Pieces are listed back to front; `feet` is the point that touches the floor.
- */
-interface RigPart { key: string; tex?: string; x: number; y: number; ox: number; oy: number; role: 'body' | 'head' | 'swing'; phase?: number; amp?: number }
-interface Rig { parts: RigPart[]; feet: Vec; scale: number }
-const leg = (key: string, x: number, y: number, phase: number, amp = 1): RigPart => ({ key, x, y, ox: 0.5, oy: 0.08, role: 'swing', phase, amp });
-const RIGS: Record<'jabali' | 'guardia', Rig> = {
-  jabali: { // trot: diagonal leg pairs move together
-    feet: { x: 545, y: 714 }, scale: (CELL * 1.25) / (1087 / 4),
-    parts: [
-      leg('jabali-3', 310, 425, Math.PI), leg('jabali-5', 590, 402, 0),
-      { key: 'jabali-0', x: 0, y: 0, ox: 0.5, oy: 0.5, role: 'body' },
-      leg('jabali-2', 180, 330, 0), leg('jabali-4', 470, 346, Math.PI),
-      { key: 'jabali-1', x: 620, y: 30, ox: 0.2, oy: 0.75, role: 'head' },
-    ],
-  },
-  guardia: { // arms swing against the legs
-    feet: { x: 545, y: 1164 }, scale: (CELL * 1.5) / (1094 / 4),
-    parts: [
-      { ...leg('guardia-1', 330, 470, 0, 0.8), oy: 0.1 },
-      leg('guardia-4', 370, 800, Math.PI), { key: 'guardia-2', x: 337, y: 445, ox: 0.5, oy: 0.5, role: 'body' },
-      leg('guardia-5', 520, 800, 0),
-      { key: 'guardia-0', x: 372, y: 70, ox: 0.45, oy: 0.9, role: 'head' },
-      // The sheet's own near arm (guardia-3) holds a net; this one is drawn apart (art/guardia-brazo.png), empty-handed.
-      { key: 'guardia-6', x: 582, y: 486, ox: 0.5, oy: 0.06, role: 'swing', phase: Math.PI, amp: 0.8 },
-    ],
-  },
-};
 
-/** A drawn character: a container (one image, or the boar's pieces) + floor shadow + animation state. */
+/** A drawn character: a container with a puppet per view + floor shadow + animation state. */
 interface Actor {
   base: 'guardia' | 'jabali' | 'rata';
   sprite: Phaser.GameObjects.Container;
-  parts: Map<string, Phaser.GameObjects.Image>;
+  views: Partial<Record<View, Puppet>>;
+  view: View;
   shadow: Phaser.GameObjects.Ellipse;
   sx: number; sy: number; // fitted scale
   phase: number; // walk cycle
@@ -58,10 +30,14 @@ interface Actor {
   head: number; tilt: number; // smoothed, so poses blend instead of snapping
   speed: number; // last frame's, to spot sudden stops
   tint: number; // each animal's own shade
+  hurt: number; // guard only: seconds since a charge or a train knocked him over
+  boing: number; // 1 → 0: a springy wobble after getting up or turning around
   pose?: Phaser.GameObjects.Image; // guard only: whole-body drawing for the dive and lying on the grass
 }
 // Subtle coat shades so a pack of jabalíes doesn't look copy-pasted.
 const COATS = [0xffffff, 0xf2e2d2, 0xe6d6c6, 0xfff2e6, 0xd8ccc0];
+const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
+const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
@@ -77,7 +53,7 @@ export class GameScene extends Phaser.Scene {
   private minimap!: Phaser.GameObjects.Container;
   private minimapDots!: Phaser.GameObjects.Graphics;
   private minimapLabel!: Phaser.GameObjects.Text;
-  private powerUpSprite?: Phaser.GameObjects.Text;
+  private powerUpSprite?: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
   private hearts: Phaser.GameObjects.Image[] = [];
   private stock: Phaser.GameObjects.Image[] = [];
   private hud!: Record<'clock' | 'score' | 'level' | 'combo', Phaser.GameObjects.Text>;
@@ -118,11 +94,14 @@ export class GameScene extends Phaser.Scene {
       clock: this.add.text(380, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(1001),
       score: this.add.text(520, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(1001),
       combo: this.add.text(700, y, '', textStyle(18, COLORS.danger)).setOrigin(0, 0.5).setDepth(1001),
-      level: this.add.text(width - 115, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
+      level: this.add.text(width - 136, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
     };
-    soundButton(this, width - 75, y, 1001);
-    this.add.text(width - 20, y, 'II', textStyle(24)).setOrigin(1, 0.5).setDepth(1001)
+    soundButton(this, width - 96, y, 1001);
+    // Pause: a round button like the speaker, with the usual two bars (it was a bare "II" nobody understood).
+    const pause = width - 36;
+    this.add.circle(pause, y, 26, 0x000000, 0.6).setStrokeStyle(2, 0xe8a33d).setDepth(1001)
       .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.togglePause());
+    for (const dx of [-7, 7]) this.add.rectangle(pause + dx, y, 7, 22, 0xf4ecd8).setStrokeStyle(2, 0x000000).setDepth(1001);
 
     const music = this.sound.get('musica') ?? this.sound.add('musica', { loop: true, volume: 0.5 });
     if (!music.isPlaying) music.play();
@@ -232,6 +211,7 @@ export class GameScene extends Phaser.Scene {
       if (ev.type === 'dive') this.sound.play('grito', { volume: 0.15, rate: 2.2 });
       if (ev.type === 'landed') for (let i = 0; i < 6; i++) this.dust(this.guard.sprite.x + (i - 3) * 8, this.guard.sprite.y);
       if (ev.type === 'windup') this.floatText(px(ev.enemy.x), px(ev.enemy.y) - 50, '!', COLORS.danger);
+      if (ev.type === 'guardHit' || ev.type === 'runOver') this.heartLost();
       if (ev.type === 'guardHit') {
         this.cameras.main.shake(200, 0.012);
         this.sound.play('grito', { volume: 0.5, rate: 0.7 });
@@ -309,30 +289,17 @@ export class GameScene extends Phaser.Scene {
 
   private makeActor(base: Actor['base'], id = 0, pace = 1): Actor {
     const sprite = this.add.container(0, 0);
-    const parts = new Map<string, Phaser.GameObjects.Image>();
-    let scale = 1, w: number;
-    if (base === 'rata') {
-      const img = fit(this.add.image(0, 0, base).setOrigin(0.5, 1), RATA_SIZE[0], RATA_SIZE[1]);
-      parts.set(base, img);
-      sprite.add(img);
-      w = RATA_SIZE[0];
-    } else {
-      const rig = RIGS[base];
-      for (const part of rig.parts) {
-        const img = this.add.image(0, 0, part.tex ?? part.key).setOrigin(part.ox, part.oy);
-        img.setPosition((part.x + img.width * 4 * part.ox - rig.feet.x) / 4, (part.y + img.height * 4 * part.oy - rig.feet.y) / 4);
-        img.setData('y0', img.y);
-        parts.set(part.key, img);
-        sprite.add(img);
-      }
-      scale = rig.scale;
-      w = base === 'jabali' ? CELL * 1.1 : CELL * 0.8;
+    const views: Actor['views'] = {};
+    for (const [view, rig] of Object.entries(RIGS[base]) as [View, Rig][]) {
+      const p = (views[view] = buildPuppet(this, rig));
+      sprite.add(p.root.setVisible(view === 'side'));
     }
+    const w = base === 'jabali' ? CELL * 1.1 : base === 'rata' ? CELL * 0.95 : CELL * 0.8;
     const shadow = this.add.ellipse(0, 0, w * 0.7, CELL * 0.22, 0x000000, 0.3);
     const size = base === 'guardia' ? 1 : 1.1 - (pace - 0.85) * 0.66; // the slow ones are the big ones
     const pose = base === 'guardia' ? this.add.image(0, 0, 'guardia-dive').setOrigin(0.5, 0.8).setVisible(false) : undefined;
     return {
-      pose, base, sprite, parts, shadow, sx: scale * size, sy: scale * size, phase: Math.random() * 6, pop: 0, right: true,
+      pose, base, sprite, views, view: 'side', shadow, sx: size, sy: size, phase: Math.random() * 6, pop: 0, right: true, boing: 0, hurt: 0,
       seed: Math.random() * 10, head: 0, tilt: 0, speed: 0, tint: base === 'guardia' ? 0xffffff : COATS[id % COATS.length],
     };
   }
@@ -353,7 +320,9 @@ export class GameScene extends Phaser.Scene {
     const p = this.s.powerUp;
     if (p && this.powerUpSprite?.name !== p.kind) {
       this.powerUpSprite?.destroy();
-      this.powerUpSprite = this.add.text(px(p.x), px(p.y), POWER_UP_ICON[p.kind], { fontSize: '48px' }).setOrigin(0.5).setDepth(px(p.y)).setName(p.kind);
+      const drawn = `powerup-${p.kind}`; // art/mate.png, art/credencial.png; the emoji until they exist
+      this.powerUpSprite = (this.textures.exists(drawn) ? fit(this.add.image(px(p.x), px(p.y), drawn), CELL * 0.9, CELL * 0.9)
+        : this.add.text(px(p.x), px(p.y), POWER_UP_ICON[p.kind], { fontSize: '48px' })).setOrigin(0.5).setDepth(px(p.y)).setName(p.kind);
       this.tweens.add({ targets: this.powerUpSprite, y: '-=8', yoyo: true, repeat: -1, duration: 400 });
     }
     if (!p && this.powerUpSprite) {
@@ -444,26 +413,25 @@ export class GameScene extends Phaser.Scene {
     this.minimapLabel.setText(zoneFor(this.s.level).name.toUpperCase());
   }
 
-  /** Cartoon motion from velocity: lean and squash while moving; puppets swing legs and arms, the rat hops. */
+  /** Cartoon motion from velocity: lean and squash while moving, legs and arms walking with key poses. */
   private animate(a: Actor, b: Body, dt: number, topSpeed: number, mode: string, guardDistance = Infinity) {
     const speed = Math.hypot(b.vx, b.vy);
     const now = this.time.now / 1000 + a.seed;
     const k = Math.min(1, speed / topSpeed);
-    a.phase += dt * (4 + speed * 3.2);
-    const rig = a.base === 'rata' ? undefined : RIGS[a.base];
-    const hop = Math.abs(Math.sin(a.phase)) * k * (rig ? 0.3 : 1); // puppets walk with their legs, the rat hops
+    const puppet = this.turn(a, b, mode);
+    const bob = stride(a.phase / (Math.PI * 2)).bob * k; // hips: low after each footfall, high on the push
     if (a === this.guard) a.right = this.s.guard.side > 0; // the drawing looks where the net goes
     else if (Math.abs(b.vx) > 0.15) a.right = b.vx > 0;
-    let x = px(b.x), angle = (rig ? 0 : Math.sin(a.phase) * 8 * k) + b.vx * 1.5;
+    let x = px(b.x), angle = b.vx * 1.5;
     const y = px(b.y) + CELL * 0.35;
-    let stretchX = 1 + (1 - hop) * 0.06 * k, stretchY = 1 - (1 - hop) * 0.06 * k;
-    let tint: number | undefined, head = Math.sin(a.phase * 2) * 0.06 * k, legSwing = 0.45 * k, legSpeed = 1;
-    if (mode === 'windup') { // trembles, turns red and lowers the head before charging
+    let stretchX = 1 - bob * 0.025, stretchY = 1 + bob * 0.04;
+    let tint: number | undefined, head = -bob * 0.05, swing = k, rate = 1, crouch = 0;
+    if (mode === 'windup') { // trembles, turns red, lowers the head and paws the ground before charging
       x += Math.sin(this.time.now / 18) * 4;
       tint = 0xff9090;
-      [stretchX, stretchY, angle, head, legSwing, legSpeed] = [1.08, 0.92, 0, 0.3, 0.5, 3];
+      [stretchX, stretchY, angle, head, swing, rate] = [1.08, 0.92, 0, 0.3, 0.9, 4];
     } else if (mode === 'charge') {
-      [stretchX, stretchY, head, legSwing, legSpeed] = [1.15, 0.9, 0.25, 0.8, 1.6];
+      [stretchX, stretchY, head, swing, rate] = [1.15, 0.9, 0.25, 1.5, 1.6];
       angle = b.vx * 0.8;
       if (Math.random() < 0.5) this.dust(x, y);
     } else if (mode === 'tired') {
@@ -473,54 +441,100 @@ export class GameScene extends Phaser.Scene {
     } else if (mode === 'stun') { // knocked over: wobbles and flails
       angle = Math.sin(this.time.now / 40) * 20;
       tint = 0xffb0b0;
-      [head, legSwing, legSpeed] = [Math.sin(this.time.now / 70) * 0.3, 1.1, 0];
-    } else if (mode === 'dive' || mode === 'land') { // drawn with the whole-body pose (below), not the puppet
+      [head, swing, rate] = [Math.sin(this.time.now / 70) * 0.3, 1.8, 3];
+    } else if (mode === 'dive' && this.s.guard.dive > DIVE_TIME - COIL_TIME) { // anticipation: coils and leans back
+      [stretchX, stretchY, head, swing, crouch] = [1.14, puppet.knees ? 0.88 : 0.8, 0.25, 0, 1];
+      angle = a.right ? -14 : 14;
+    } else if (mode === 'dive' || mode === 'land') { // drawn with the whole-body pose (drawPose), not the puppet
       if (mode === 'dive' && Math.random() < 0.6) this.dust(x, y);
     } else if (mode === 'crouch') { // squats to put the trap down, then springs back up
       const c = Math.sin((1 - this.s.guard.crouch / CROUCH_TIME) * Math.PI);
-      [stretchX, stretchY, head, legSwing, legSpeed] = [1 + 0.1 * c, 1 - 0.25 * c, 0.35 * c, 0, 0];
+      [stretchX, stretchY, head, swing, crouch] = [1 + 0.1 * c, 1 - (puppet.knees ? 0.1 : 0.25) * c, 0.35 * c, 0, c];
     } else if (mode === 'graze') { // nose down, rooting; every few seconds a head shake
-      legSwing = 0;
+      swing = 0;
       head = now % 3 < 0.35 ? Math.sin(now * 40) * 0.25 : 0.45 + Math.sin(now * 11) * 0.08;
     } else if (mode === 'dash' && Math.random() < 0.3) this.dust(x, y);
     else if (mode === 'walk' && a.base === 'jabali' && guardDistance < 4.5) head = -0.15; // head up: it has seen you
     if (mode === 'walk' && speed < 0.3) stretchY *= 1 + Math.sin(now * 2.5) * 0.02; // breathing when still
     if (a.speed - speed > dt * 6 && speed > 1) this.dust(x, y); // skids when it brakes hard
     a.speed = speed;
+    a.phase += dt * (4 + speed * 3.2) * rate;
+    a.boing = Math.max(0, a.boing - dt * 3);
+    const wobble = Math.sin(a.boing * Math.PI * 3) * 0.12 * a.boing; // damped spring after getting up or turning
+    stretchY *= 1 + wobble;
+    stretchX *= 1 - wobble * 0.6;
     // Blend toward the new pose: no snapping between walk, root, alert, charge.
     const blend = 1 - Math.exp(-dt * (mode === 'walk' || mode === 'flee' || mode === 'charge' ? 12 : 40)); // shakes stay sharp
     a.head += (head - a.head) * blend;
     a.tilt += (angle - a.tilt) * blend;
     [head, angle] = [a.head, a.tilt];
-    if (rig) {
-      const t = mode === 'windup' || mode === 'stun' ? this.time.now / 60 : a.phase * legSpeed;
-      for (const part of rig.parts) {
-        const img = a.parts.get(part.key)!;
-        if (part.role === 'swing') img.setRotation(Math.sin(t + part.phase!) * legSwing * part.amp!);
-        if (part.role === 'head') img.setRotation(head);
-        if (part.role === 'body') img.setY(img.getData('y0') - Math.abs(Math.cos(a.phase)) * 6 * k); // bounces on the legs
-      }
-    }
-    a.parts.forEach((img) => img.setTint(tint ?? a.tint));
-    a.sprite.setPosition(x, y - hop * CELL * 0.18).setAngle(angle).setDepth(y)
-      .setScale(a.sx * stretchX * a.pop * (a.right ? 1 : -1), a.sy * stretchY * a.pop);
-    a.shadow.setPosition(x, y).setDepth(y - 1).setScale((1 - hop * 0.25) * a.pop);
-    if (a.pose) this.drawPose(a, x, y, mode);
+    const t = tint ?? a.tint;
+    posePuppet(puppet, a.view, a.phase / (Math.PI * 2), swing, head, crouch, now);
+    for (const j of puppet.joints) j.img.setTint(j.far ? shade(t) : t);
+    a.sprite.setPosition(x, y).setAngle(angle).setDepth(y)
+      .setScale(a.sx * stretchX * a.pop * (a.right || a.view !== 'side' ? 1 : -1), a.sy * stretchY * a.pop);
+    a.shadow.setPosition(x, y).setDepth(y - 1).setScale(a.pop);
+    if (a.pose) this.drawPose(a, x, y, mode, dt);
   }
 
-  /** Dive: flying, tilted the way he jumped. Land: face down on the grass. Otherwise the puppet is shown. */
-  private drawPose(a: Actor, x: number, y: number, mode: string) {
-    const posed = mode === 'dive' || mode === 'land';
-    a.sprite.setVisible(!posed);
-    a.pose!.setVisible(posed);
-    if (!posed) return;
-    const g = this.s.guard, side = a.right ? 1 : -1;
-    const tilt = mode === 'dive' ? (Math.atan2(g.face.y, Math.abs(g.face.x)) * 180) / Math.PI * 0.8 * side : 0;
-    a.pose!.setTexture(mode === 'dive' ? 'guardia-dive' : 'guardia-land').setFlipX(!a.right).setAngle(tilt)
-      .setPosition(x, y - (mode === 'dive' ? CELL * 0.35 : 0)).setDepth(y).setTint(a.tint);
-    a.pose!.setScale((CELL * 1.9) / a.pose!.width);
-    a.shadow.setScale(1.6, 1);
+  /** Side, front or back, from the way it walks; standing still or busy it keeps the last one. Returns that puppet. */
+  private turn(a: Actor, b: Body, mode: string): Puppet {
+    const [ax, ay] = [Math.abs(b.vx), Math.abs(b.vy)];
+    let view = a.view;
+    if (mode === 'crouch' || mode === 'dive' || mode === 'land') view = 'side'; // the trap goes to his side; the dive is drawn side-on
+    else if (['walk', 'flee', 'charge', 'tired', 'dash'].includes(mode) && ax + ay > 0.4) {
+      if (ay > ax * 1.4) view = b.vy > 0 ? 'front' : 'back';
+      else if (ax > ay * 0.9) view = 'side'; // in between: keeps the last one, so diagonals don't flicker
+    }
+    if (!a.views[view]) view = 'side';
+    if (view !== a.view) {
+      a.views[a.view]!.root.setVisible(false);
+      a.views[view]!.root.setVisible(true);
+      a.view = view;
+      a.boing = Math.max(a.boing, 0.5); // a little squash hides the swap
+    }
+    return a.views[view]!;
   }
+
+  /**
+   * Whole-body drawings instead of the puppet, when there is one. Dive: stretched by the jump, toward where he jumped
+   * (side-on and tilted for diagonals, from the front or the back when he jumps down or up). Land: squashed on the
+   * grass, then bounces back. Hit by a charge or a train: flies back, thuds down and lies on his back seeing stars.
+   */
+  private drawPose(a: Actor, x: number, y: number, mode: string, dt: number) {
+    const g = this.s.guard, pose = a.pose!;
+    a.hurt = mode === 'stun' ? a.hurt + dt : 0;
+    const view = Math.abs(g.face.y) > Math.abs(g.face.x) * 1.4 ? (g.face.y > 0 ? '-frente' : '-espaldas') : '';
+    let key = mode === 'land' ? 'guardia-land' : mode === 'dive' && g.dive <= DIVE_TIME - COIL_TIME ? 'guardia-dive' : '';
+    if (key && this.textures.exists(key + view)) key += view;
+    if (mode === 'stun') key = a.hurt < HURT_FLIGHT ? 'guardia-golpe-vuela' : 'guardia-golpe-tirado';
+    const posed = !!key && this.textures.exists(key);
+    if (pose.visible && !posed) a.boing = 1; // springs back up
+    a.sprite.setVisible(!posed);
+    pose.setVisible(posed);
+    if (!posed) return;
+    const side = !key.endsWith('-frente') && !key.endsWith('-espaldas');
+    let tilt = 0, sx = 1, sy = 1, lift = 0, flip = !a.right;
+    if (mode === 'dive') {
+      if (side) tilt = (Math.atan2(g.face.y, Math.abs(g.face.x)) * 180) / Math.PI * 0.8 * (a.right ? 1 : -1);
+      const t = 1 - g.dive / (DIVE_TIME - COIL_TIME); // 0 at take-off, 1 touching down
+      [sx, sy, lift] = [1.2 - 0.2 * t, 0.86 + 0.14 * t, CELL * 0.35];
+    } else if (mode === 'land' || a.hurt >= HURT_FLIGHT) { // squashed by the fall, bounces back
+      const since = mode === 'land' ? LAND_TIME - g.land : a.hurt - HURT_FLIGHT;
+      sy = 0.72 + 0.28 * Phaser.Math.Easing.Back.Out(Math.min(1, since / 0.3));
+      sx = 1 + (1 - sy) * 0.7;
+      if (mode === 'stun') flip = g.vx > 0; // lands the way he was thrown
+    } else { // thrown back: an arc off the ground, spinning a little, his back to where he is going
+      const t = a.hurt / HURT_FLIGHT;
+      [lift, tilt, flip] = [Math.sin(t * Math.PI) * CELL * 0.6, (g.vx > 0 ? 1 : -1) * 25 * t, g.vx > 0];
+    }
+    pose.setTexture(key);
+    const scale = (CELL * 1.9) / Math.max(pose.width, pose.height);
+    pose.setFlipX(side && flip).setAngle(tilt).setPosition(x, y - lift).setDepth(y)
+      .setTint(a.tint).setScale(scale * sx, scale * sy);
+    a.shadow.setScale(1.6 - lift / CELL, 1);
+  }
+
 
   /** A dotted line on the floor to where a dive would land; orange when an animal is in the way. */
   private drawAim() {
@@ -574,6 +588,14 @@ export class GameScene extends Phaser.Scene {
     const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
     this.hud.level.setText(`NIVEL ${this.s.level}`);
+  }
+
+  /** The heart that was just lost jumps and fades, with a "-1 VIDA" next to it. */
+  private heartLost() {
+    const h = this.hearts[this.s.lives];
+    if (!h) return;
+    this.tweens.add({ targets: h, scale: h.scale * 1.8, yoyo: true, duration: 180, ease: 'Quad.easeOut' });
+    this.floatText(h.x + 40, h.y + 40, '-1 VIDA', COLORS.danger);
   }
 
   private floatText(x: number, y: number, msg: string, color: string) {

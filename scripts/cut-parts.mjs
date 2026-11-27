@@ -23,10 +23,17 @@ for (let start = 0; start < W * H; start++) {
   }
   boxes.push(box);
 }
+boxes.forEach((b, id) => (b.id = id));
 const parts = boxes.filter((b) => b.n > 2000) // drop specks
   .sort((a, b) => (Math.abs(a.y0 - b.y0) > 150 ? a.y0 - b.y0 : a.x0 - b.x0));
 for (const [i, b] of parts.entries()) {
   const w = b.x1 - b.x0 + 1, h = b.y1 - b.y0 + 1;
-  await sharp(src).extract({ left: b.x0, top: b.y0, width: w, height: h }).png().toFile(`${prefix}-${i}.png`);
+  // Only this piece's pixels: a neighbour reaching into the box (the tail tip next to the body) stays out.
+  const out = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = (b.y0 + y) * W + b.x0 + x;
+    if (label[p] === b.id) data.copy(out, (y * w + x) * 4, p * 4, p * 4 + 4);
+  }
+  await sharp(out, { raw: { width: w, height: h, channels: 4 } }).png().toFile(`${prefix}-${i}.png`);
   console.log(i, JSON.stringify({ x: b.x0, y: b.y0, w, h }));
 }
