@@ -11,11 +11,22 @@
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Press+Start+2P&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <main id="game"></main>
+
+    <!-- Memories of the story in the side bands of wide screens (style.css hides them when there is no room).
+         The photos come from art/polaroid-N.png (scripts/import-art.mjs). -->
+    <aside class="polaroids left" aria-hidden="true">
+      <figure class="polaroid"><img src="/assets/polaroid-1.webp" alt="" /><figcaption>14/6/2018. Casi lo agarro.</figcaption></figure>
+      <figure class="polaroid"><img src="/assets/polaroid-3.webp" alt="" /><figcaption>Tornavías, 17 h: por acá entró.</figcaption></figure>
+    </aside>
+    <aside class="polaroids right" aria-hidden="true">
+      <figure class="polaroid"><img src="/assets/polaroid-2.webp" alt="" /><figcaption>El sospechoso. No quiso selfie.</figcaption></figure>
+      <figure class="polaroid"><img src="/assets/polaroid-4.webp" alt="" /><figcaption>Comedor: las ratas se sumaron al lío.</figcaption></figure>
+    </aside>
 
     <div id="controls" aria-label="Controles táctiles">
       <div class="dpad">
@@ -51,6 +62,23 @@
         </section>
         <p id="auth-error" role="alert"></p>
         <button type="button" id="auth-close" class="link">Cerrar</button>
+      </form>
+    </dialog>
+
+    <dialog id="contribute">
+      <form method="dialog" id="contribute-form">
+        <h2>Colaborá</h2>
+        <p>El código del juego está en GitHub. Si querés sumar niveles, arte o código, dejá tu usuario de GitHub y te
+          mandamos una invitación al repo.</p>
+        <label>Usuario de GitHub
+          <input name="github" maxlength="60" autocomplete="username" autocapitalize="off" spellcheck="false" required />
+        </label>
+        <button type="submit" id="contribute-send" class="primary">Pedir acceso</button>
+        <p id="contribute-msg" role="status"></p>
+        <p class="hint">Cuando aceptes la invitación, arrancá por
+          <a href="https://github.com/agusnarvaez/jabali-unsam/blob/dev/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a>:
+          ahí está cómo se trabaja.</p>
+        <button type="button" id="contribute-close" class="link">Cerrar</button>
       </form>
     </dialog>
 

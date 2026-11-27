@@ -41,3 +41,26 @@ test('boots to the menu and plays', async ({ page, isMobile }) => {
 
   expect(errors).toEqual([]);
 });
+
+test('CONFIGURACIÓN turns the music off and remembers it', async ({ page }) => {
+  await page.goto('/');
+  await expect.poll(() => activeScene(page), { timeout: 15000 }).toBe('menu');
+  const labels = () => page.evaluate(() => (window as any).__game.scene.getScene('menu').items.map((it: any) => it.text.text)); // eslint-disable-line @typescript-eslint/no-explicit-any
+  // Puts the cursor on the first item starting with `label` (its index depends on whether Firebase is configured), then ENTER.
+  const choose = async (label: string) => {
+    await page.evaluate((l) => {
+      const menu = (window as any).__game.scene.getScene('menu'); // eslint-disable-line @typescript-eslint/no-explicit-any
+      menu.select(menu.items.findIndex((it: any) => it.text.text.startsWith(l))); // eslint-disable-line @typescript-eslint/no-explicit-any
+    }, label);
+    await page.keyboard.press('Enter');
+  };
+
+  await choose('CONFIGURACIÓN');
+  await expect.poll(labels).toContain('MÚSICA: SÍ');
+  await choose('MÚSICA');
+  await expect.poll(labels).toContain('MÚSICA: NO');
+  expect(await page.evaluate(() => localStorage.getItem('music'))).toBe('0');
+
+  await page.keyboard.press('Escape');
+  await expect.poll(labels).toContain('JUGAR');
+});

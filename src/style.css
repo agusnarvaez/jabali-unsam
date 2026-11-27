@@ -5,9 +5,10 @@ body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; 
 #game { flex: 1; min-height: 0; }
 canvas { display: block; }
 
-/* Touch controls: below the board in portrait, floating over it in landscape. Hidden with a mouse. */
+/* Touch controls: below the board in portrait, floating over it in landscape. Shown when body has .touch (ui.ts:
+   on by default on touch screens, CONFIGURACIÓN can force them on or off). */
 #controls { display: none; justify-content: space-between; align-items: center; padding: 8px 20px calc(8px + env(safe-area-inset-bottom)); }
-@media (pointer: coarse) { #controls { display: flex; } }
+body.touch #controls { display: flex; }
 @media (pointer: coarse) and (orientation: landscape) {
   #controls { position: fixed; inset: auto 0 0 0; pointer-events: none; opacity: .75; }
   #controls button { pointer-events: auto; }
@@ -34,4 +35,27 @@ dialog button.link { background: none; border: none; text-decoration: underline;
 dialog .row { display: flex; gap: 8px; }
 dialog .row button { flex: 1; }
 dialog .sep { text-align: center; opacity: .7; }
-#auth-error { color: var(--danger); min-height: 1em; }
+#auth-error, #contribute-msg.error { color: var(--danger); }
+#auth-error, #contribute-msg { min-height: 1em; }
+dialog a { color: var(--accent); }
+dialog .hint { opacity: .8; font-size: 10px; }
+
+/* Polaroids in the side bands that a 5:4 game leaves on wide screens. The band is (100vw - 125dvh) / 2 wide
+   (the canvas is 1.25 times the screen height); with less than 180 px there is no room and they hide. */
+.polaroids {
+  position: fixed; top: 0; bottom: 0; width: calc((100vw - 125dvh) / 2); container-type: inline-size;
+  display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; pointer-events: none;
+}
+.polaroids.left { left: 0; }
+.polaroids.right { right: 0; }
+.polaroid {
+  width: min(80cqw, 250px); margin: 0; padding: 10px 10px 0; background: #f4ecd8; border-radius: 2px;
+  box-shadow: 0 8px 20px #0009; transform: rotate(-4deg);
+}
+.polaroid:nth-child(2) { transform: rotate(3deg); }
+.polaroids.right .polaroid { transform: rotate(4deg); }
+.polaroids.right .polaroid:nth-child(2) { transform: rotate(-3deg); }
+.polaroid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.polaroid figcaption { font: 600 clamp(16px, 9cqw, 22px)/1.1 Caveat, cursive; color: #2b2b38; text-align: center; padding: 8px 2px 12px; }
+@container (max-width: 179px) { .polaroid { display: none; } }
+@media (max-height: 620px) { .polaroid:nth-child(2) { display: none; } }
