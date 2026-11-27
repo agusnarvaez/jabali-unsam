@@ -41,7 +41,7 @@ tren en las vías y con el Tornabús. Reglas completas en `docs/GDD.md`; recorri
 | Comando | Qué cubre |
 |---|---|
 | `npm test` | Reglas del juego (`src/logic`): física, tacle, trampas, puntos, reloj, zonas y salidas, vehículos |
-| `npm run test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa |
+| `npm run test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso |
 | `npm run test:e2e` | Playwright: carga, menú, jugar, mover y poner trampa en desktop y en un Pixel 7 |
 | `npm run check:docs` | Que la documentación no nombre archivos o funciones que ya no existen, y que cada zona esté en `docs/niveles.md` |
 | `npm run prepush` | Tipos + lint + tests + documentación |
@@ -62,7 +62,7 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 - `src/story.ts`: las zonas del campus en orden (`CAMPUS`): fondo, obstáculos calcados, posición en el minimapa,
   carriles del tren o el Tornabús y el texto de cada una.
 - `src/config.ts`: todos los números del juego (tiempo, puntos, vidas, velocidades, vehículos).
-- `src/ui/`: controles táctiles (DOM) y el diálogo de login.
+- `src/ui/`: controles táctiles (DOM) y los diálogos de login y de COLABORAR.
 - `src/firebase/`: auth, apodos y ranking.
 - `scripts/import-art.mjs`: pasa el arte de `art/` (personajes por partes, fondos, vehículos) a `public/assets`.
 - `scripts/optimize-assets.mjs`: pasa los assets del TP original a WebP y genera los íconos.
@@ -73,6 +73,18 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 1. Dibujá el fondo (vista cenital, 3:2) y guardalo como `art/fondo-<nombre>.png`; `npm run assets` lo recorta.
 2. En `src/story.ts`, calcá los obstáculos en celdas (15 × 12). En desarrollo, la tecla **O** los dibuja sobre el fondo.
 3. Agregá la zona a `CAMPUS` y a `docs/niveles.md` (el chequeo de documentación lo pide), y el fondo en `src/scenes/BootScene.ts`.
+
+## Colaborar
+
+Cómo sumarse y cómo se trabaja (ramas desde `dev`, PR a `dev`, checks): [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Los pedidos del botón COLABORAR quedan en Firestore (`contributors`). Para verlos e invitar al repo (con `gh` y
+`gcloud` logueados como dueño):
+
+```powershell
+node scripts/contributors.mjs
+node scripts/contributors.mjs usuario-de-github
+```
 
 ## Publicarlo (una sola vez)
 

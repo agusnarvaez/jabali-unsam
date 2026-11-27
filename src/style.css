@@ -34,4 +34,7 @@ dialog button.link { background: none; border: none; text-decoration: underline;
 dialog .row { display: flex; gap: 8px; }
 dialog .row button { flex: 1; }
 dialog .sep { text-align: center; opacity: .7; }
-#auth-error { color: var(--danger); min-height: 1em; }
+#auth-error, #contribute-msg.error { color: var(--danger); }
+#auth-error, #contribute-msg { min-height: 1em; }
+dialog a { color: var(--accent); }
+dialog .hint { opacity: .8; font-size: 10px; }
