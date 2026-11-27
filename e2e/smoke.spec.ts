@@ -28,10 +28,10 @@ test('boots to the menu and plays', async ({ page, isMobile }) => {
   const right = page.getByRole('button', { name: 'Derecha' });
   if (isMobile) await right.dispatchEvent('pointerdown', { pointerId: 1 });
   else await page.keyboard.down('ArrowRight');
-  await page.waitForTimeout(400);
+  // Held until he has moved: on a slow CI runner the first game frames can take most of a fixed wait.
+  await expect.poll(async () => (await guard(page)).x).toBeGreaterThan(before.x + 0.5);
   if (isMobile) await right.dispatchEvent('pointerup', { pointerId: 1 });
   else await page.keyboard.up('ArrowRight');
-  await expect.poll(async () => (await guard(page)).x).toBeGreaterThan(before.x + 0.5);
 
   if (isMobile) await page.getByRole('button', { name: 'Poner trampa' }).tap();
   else await page.keyboard.press('e');

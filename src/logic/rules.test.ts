@@ -248,7 +248,7 @@ describe('animals', () => {
     expect(grazed.size).toBeGreaterThanOrEqual(6);
   });
 
-  it('a cornered jabalí winds up, charges, knocks the guard down, then is tired', () => {
+  it('a cornered jabalí winds up, charges, knocks the guard down (a heart), then is tired', () => {
     const r = rng();
     const s = game(r);
     s.guard = { ...s.guard, x: BOUNDS.maxX - 1.5, y: 6.5 };
@@ -260,6 +260,7 @@ describe('animals', () => {
     expect(types(ev)).toContain('guardHit');
     expect(types(ev)).not.toContain('catch');
     expect(s.guard.stun).toBeGreaterThan(0);
+    expect(s.lives).toBe(LIVES - 1);
     expect(s.enemies[0].mode).toBe('tired');
   });
 });
@@ -276,6 +277,24 @@ describe('clock and lives', () => {
     expect(lives(run(s, CLOCK_START, NONE, r))).toEqual(['gameOver']);
     expect(s.over).toBe(true);
     expect(step(s, NONE, STEP, r)).toEqual([]);
+  });
+
+  it('every hit costs a heart and the last one ends the game, but not while he is still down', () => {
+    const r = rng();
+    const s = game(r);
+    s.enemies = [];
+    const charge = () => {
+      s.enemies = [{ ...makeEnemy(0, 'jabali', { x: s.guard.x + 0.3, y: s.guard.y }), mode: 'charge', timer: 1 }];
+      return types(step(s, NONE, STEP, r));
+    };
+    expect(charge()).toContain('guardHit');
+    expect(charge()).not.toContain('guardHit'); // still knocked down
+    for (let i = 1; i < LIVES; i++) {
+      s.guard.stun = 0;
+      expect(charge()).toContain('guardHit');
+    }
+    expect(s.lives).toBe(0);
+    expect(s.over).toBe(true);
   });
 });
 
@@ -472,6 +491,7 @@ describe('vehicles', () => {
     s.guard.y = 9;
     const ev = run(s, 4, NONE, r);
     expect(types(ev)).toContain('runOver');
+    expect(s.lives).toBe(LIVES - 1);
     expect(Math.abs(s.guard.y - 9)).toBeGreaterThan(0.9);
     expect(RUN_OVER_STUN).toBeGreaterThan(1);
   });

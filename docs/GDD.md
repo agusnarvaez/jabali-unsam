@@ -26,12 +26,12 @@ Cada nivel es una zona del campus y el último es la salida a la calle Francia, 
 | Movimiento | Libre en 8 direcciones (flechas, WASD o D-pad) con aceleración e inercia | `step`, `src/config.ts` |
 | Trampas | 3. E o TRAMPA: te agachás 0,35 s (quieto) y la dejás adelante tuyo. Si atrapa, vuelve a tu stock | `dropTrap` |
 | Enemigos | Nivel N: N jabalíes + N/3 ratas. Nunca aparecen a menos de 3 celdas tuyas | `startLevel` |
-| Movimiento enemigo | Jabalí: cada uno con su ritmo y tamaño; deambula a distintas velocidades, se frena a hozar, levanta la cabeza si te ve y huye si te acercás; acorralado contra una pared se pone rojo, embiste y te tira 1 s; después queda cansado (momento de atraparlo). Rata: corre y hace piques cortos | `stepJabali`, `stepRata` |
+| Movimiento enemigo | Jabalí: cada uno con su ritmo y tamaño; deambula a distintas velocidades, se frena a hozar, levanta la cabeza si te ve y huye si te acercás; acorralado contra una pared se pone rojo, embiste, te tira 1 s y te saca un corazón; después queda cansado (momento de atraparlo). Rata: corre y hace piques cortos | `stepJabali`, `stepRata` |
 | Atrapar | Tacle (Espacio / TACLEAR): te tirás de palomita hacia donde venías caminando (~2,5 celdas) y atrapás lo que toques en el aire; si errás quedás 0,75 s en el piso. O que pise una trampa. +20 puntos y +2 s (tope 140 s). Tocarlo no alcanza | `tackle`, `resolveContacts` |
 | Zonas | Atrapás a todos y la zona queda limpia: el reloj se frena, aparece una flecha en el borde que lleva a la zona siguiente y caminás hasta ahí. Entrás a la próxima por el borde opuesto. Minimapa del campus abajo a la derecha | `leaveZone`, `edgeSpot`, `src/story.ts` (`map`) |
-| Vehículos | En las Vías pasa el tren (Mitre o Tecnotren) y por algunos caminos el Tornabús. Antes parpadea el carril. Si te agarra quedás tirado 1,3 s; los animales se apartan | `stepVehicle`, `lanes` en `src/story.ts` |
+| Vehículos | En las Vías pasa el tren (Mitre o Tecnotren) y por algunos caminos el Tornabús. Antes parpadea el carril. Si te agarra quedás tirado 1,3 s y perdés un corazón; los animales se apartan | `stepVehicle`, `lanes` en `src/story.ts` |
 | Reloj | 140 s por nivel. Si llega a 0 perdés una vida y vuelve a 140 | `step` |
-| Vidas | 3. Sin vidas, game over | `step` |
+| Vidas | 3. Se pierde una cuando se acaba el reloj o cuando te embiste un jabalí o te agarra el tren (tirado no te pueden volver a pegar). Sin vidas, game over | `step`, `hurt` |
 | Nivel 20+ | El campus se convierte en Mordor | `GameScene` |
 
 Cambios contra el TP en Wollok: los enemigos ya no se mueven todos cada 0,25 s (se veía como un temblor), no aparecen
@@ -65,18 +65,20 @@ Pendiente, de arriba hacia abajo:
 
 Prioridad de arriba hacia abajo.
 
-1. **Arte**: personajes propios en `art/` (generados con ChatGPT, importados con `scripts/import-art.mjs`). El jabalí
-   es un títere por partes (cuerpo, cabeza, 4 patas) que trota, baja la cabeza al embestir y la deja caer cansado.
-   El guardia también es títere (cabeza, torso, 2 brazos, 2 piernas): camina braceando y se tambalea si lo embisten.
+1. **Arte**: personajes propios en `art/` (generados con ChatGPT, importados con `scripts/import-art.mjs`). Los tres
+   personajes son títeres por partes con articulaciones (el guardia: cabeza, torso, brazo y antebrazo, muslo y
+   pantorrilla; el jabalí y la rata: cuerpo, cabeza, cola, patas), con vista de costado, de frente y de espaldas según
+   hacia dónde caminan (el jabalí todavía sin espaldas). La caminata son 4 poses por paso (contacto, flexión, paso,
+   subida) unidas con una curva (`src/logic/gait.ts`). El jabalí trota, baja la cabeza al embestir y la deja caer
+   cansado; el guardia bracea, se agacha antes de tirarse, rebota al caer y se tambalea si lo embisten.
    Fondos en dibujito por zona (`art/fondo-N.png`, hechos con ChatGPT a partir de fotos libres del campus en Wikimedia
    Commons), con obstáculos calcados en `src/story.ts` (tecla O en desarrollo para verlos). Hechos los 6: patio del
    Tornavía, Auditorio Tanque y MicroLab, Comedor Mensa, La Carpa, Laboratorios y la entrada de 25 de Mayo (la reja
    con dos portones es el último embudo antes de la avenida). Desde el nivel 7 vuelve el fondo viejo con tinte.
-   Pendiente: rata por partes, fondos
+   Pendiente: jabalí de espaldas, fondos
    propios por zona (hoy es el Tornavías con tinte), música y sonidos propios o CC0.
 2. **Modo historia**: viñetas tipo cómic y jefe final en calle Francia.
 3. **Dinámicas**:
-   - Personajes dibujados por partes (cabeza, cuerpo, patas) animados por código; reemplaza el bamboleo actual.
    - Joystick virtual en celular en vez del D-pad.
    - Polaroids que cambien con la zona (la selfie de La Carpa mientras jugás en La Carpa). Necesita que GameScene avise
      el cambio de zona: va después del PR de animación.

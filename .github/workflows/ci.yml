@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 jobs:
@@ -22,6 +22,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run check:docs
       - run: npm i -g firebase-tools && npm run test:rules
       - run: npx playwright install --with-deps chromium && npm run test:e2e
       - run: npm run build
