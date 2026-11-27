@@ -1,8 +1,8 @@
 import * as Phaser from 'phaser';
 import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, MAX_TRAPS, ROWS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
-import { edgeSpot, type Side, type Vec } from '../logic/board';
+import type { Side, Vec } from '../logic/board';
 import { stride } from '../logic/gait';
-import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState, type Vehicle } from '../logic/rules';
+import { doorSpot, dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState, type Vehicle } from '../logic/rules';
 import type { Rng } from '../logic/rng';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
@@ -59,6 +59,7 @@ export class GameScene extends Phaser.Scene {
   private march?: { people: Marcher[]; banner: Phaser.GameObjects.Image }; // the march on screen, while there is one
   private laneWarn!: Phaser.GameObjects.Graphics; // the lane blinks before the train or the Tornabús comes
   private exitArrow!: Phaser.GameObjects.Graphics; // shows the way out once the zone is clear
+  private props: Phaser.GameObjects.Image[] = []; // the zone's sculptures, over whoever is behind them
   private minimap!: Phaser.GameObjects.Container;
   private minimapDots!: Phaser.GameObjects.Graphics;
   private minimapLabel!: Phaser.GameObjects.Text;
@@ -79,6 +80,7 @@ export class GameScene extends Phaser.Scene {
     this.actors.clear();
     this.overlay = undefined;
     this.powerUpSprite = undefined;
+    this.props = [];
     this.acc = 0;
 
     this.bg = this.add.image(0, 0, 'tornaviasConBarra').setOrigin(0).setDisplaySize(width, height);
@@ -197,6 +199,8 @@ export class GameScene extends Phaser.Scene {
   private startZone() {
     const zone = zoneFor(this.s.level);
     this.bg.setTexture(zone.background).setDisplaySize(this.scale.width, this.scale.height).setTint(zone.tint);
+    this.props.forEach((p) => p.destroy());
+    this.props = (zone.props ?? []).map((p) => this.add.image(px(p.x), px(p.y), p.key).setOrigin(0).setDepth(px(p.ground)).setTint(zone.tint));
     const items: Phaser.GameObjects.GameObject[] = [
       this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x000000, 0.55).setInteractive()
         .on('pointerdown', () => this.closeOverlay()),
@@ -263,7 +267,7 @@ export class GameScene extends Phaser.Scene {
   /** Everyone caught: the exit opens; an arrow on that edge shows the way to the next zone. */
   private onCleared(side: Side) {
     this.banner('¡ZONA LIMPIA!', COLORS.accent);
-    const spot = edgeSpot(side, this.s.obstacles);
+    const spot = doorSpot(this.s, side);
     if (spot) {
       const inward = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }[side];
       const angle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[side];

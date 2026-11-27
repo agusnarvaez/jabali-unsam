@@ -11,12 +11,12 @@ Estado: **hecho** = fondo y obstáculos integrados; **fotos** = hay referencias 
 
 | # | Lugar | Qué lo hace distinto | Mecánica propia | Estado |
 |---|---|---|---|---|
-| 1 | Patio del Tornavía | Anillo cerrado, foso de la tornamesa, gradas | El foso parte el patio en dos | hecho (fondo-1) |
+| 1 | Patio del Tornavía | Anillo cerrado, foso de la tornamesa, gradas | El foso parte el patio en dos; todo el pasto entre el foso y las gradas se camina | hecho (fondo-1) |
 | 2 | Vías del Mitre y estación Miguelete | Franja de vías que cruza todo el nivel | **Tren**: cada tanto pasa por las vías; asusta a los animales y si te agarra te tira | hecho (fondo-vias, con tren) |
 | 3 | Vagones y restos ferroviarios | Vagones largos que cortan el espacio | **Escondites**: los animales se meten en los vagones y no se ven hasta que te acercás | faltan fotos |
-| 4 | Auditorio Tanque y MicroLab | Dos edificios redondos | Sirven para acorralar | hecho (fondo-2) |
-| 5 | Rectorado y explanada del mástil | Plaza abierta, casi sin obstáculos | Difícil acorralar: hay que usar trampas | hecho (fondo-rectorado) |
-| 6 | Parque de Esculturas y anfiteatro | Esculturas sueltas, gradas | Esculturas como obstáculos chicos | hecho (fondo-esculturas) |
+| 4 | Auditorio Tanque y MicroLab | Dos edificios redondos | Sirven para acorralar. Se entra por el camino de la izquierda y se sale por el de arriba a la derecha | hecho (fondo-2) |
+| 5 | Rectorado y explanada del mástil | Plaza abierta, casi sin obstáculos | Difícil acorralar: hay que usar trampas. Se entra por el camino de la derecha y se sale por el de abajo a la izquierda | hecho (fondo-rectorado) |
+| 6 | Parque de Esculturas y anfiteatro | Esculturas sueltas, gradas | Esculturas como obstáculos chicos; se puede pasar por detrás y te tapan. Se entra por el camino de arriba | hecho (fondo-esculturas) |
 
 ## Acto 2: el corazón del campus
 
@@ -51,3 +51,13 @@ Epílogo posible: calle Francia y el mural del jabalí (falta foto del mural).
 5. **Autos que se mueven** (nivel 17): obstáculos que cruzan el nivel. Unas 2 h.
 
 En el juego (`src/story.ts`) los niveles siguen este orden salteando los que todavía no tienen fondo: hoy son 14 (Tornavía, Vías, Tanque, Rectorado, Esculturas, Mensa, Carpa, Laboratorios, 3iA, TDA, Aulario, Ciencias Sociales, ITS, 25 de Mayo). Después del 14 se repite el recorrido de noche ("Horas extra"), y el 20 sigue siendo Mordor.
+
+### Entradas, salidas y rincones
+
+- Cada zona se deja por el borde que apunta a la siguiente en el minimapa, y se entra por el borde opuesto al que se
+  dejó la anterior. Si el camino dibujado entra o sale por otro lado, la zona lo dice en `entry` / `exit`
+  (`src/story.ts`): borde y altura del camino (Tanque, Rectorado y Esculturas).
+- Las puertas sólo se ponen donde se puede llegar caminando, y los animales y los power-ups no aparecen en rincones
+  encerrados por el dibujo (árboles, faroles y bancos muy juntos): `onMainGround` en `src/logic/board.ts`.
+- Lo alto del fondo que tapa a quien pasa por detrás (las esculturas) se recorta aparte con
+  `scripts/import-art.mjs` y la zona lo lista en `props`, con la altura de su base.
