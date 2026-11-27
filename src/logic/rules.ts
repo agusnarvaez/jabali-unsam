@@ -1,7 +1,7 @@
 import {
   CATCH_BONUS_SECONDS, CATCH_DISTANCE, CATCH_POINTS, CHARGE_RADIUS, CHARGE_SPEED, CHARGE_TIME, CHARGE_WINDUP, CLOCK_START,
   COMBO_MAX, COMBO_WINDOW, CROUCH_TIME, DIVE_SPEED, DIVE_TIME, LAND_TIME, TACKLE_DISTANCE, FLEE_BOOST, FLEE_RADIUS, GUARD_ACCEL, GUARD_FRICTION, GUARD_SPEED, KNOCKBACK, LIVES, MATE_SECONDS,
-  MAX_TRAPS, POWERUP_EVERY, POWERUP_TTL, RAT_DASH_EVERY, RAT_DASH_SPEED, RAT_DASH_TIME, RAT_SPEED, SPAWN_MIN_DISTANCE,
+  POWERUP_EVERY, POWERUP_TTL, RAT_DASH_EVERY, RAT_DASH_SPEED, RAT_DASH_TIME, RAT_SPEED, SPAWN_MIN_DISTANCE,
   STUN_TIME, TIRED_TIME, TRAP_DISTANCE, TRAPS, TURN_RATE, jabaliSpeed, VEHICLES, VEHICLE_HALF_WIDTH, RUN_OVER_STUN, SCARE_DISTANCE,
   BODY_RADIUS, COLS, ROWS,
 } from '../config';
@@ -27,7 +27,8 @@ export interface Guard extends Body { face: Vec; side: 1 | -1; stun: number; div
 export interface Enemy extends Body {
   id: number; kind: EnemyKind; heading: Vec; mode: EnemyMode; timer: number; caught: boolean; pace: number; gait: number;
 }
-export interface Trap extends Vec { id: number; placed: boolean }
+/** used: it already caught something and is spent for this level (a credencial re-arms it). */
+export interface Trap extends Vec { id: number; placed: boolean; used: boolean }
 /** A train or the Tornabús crossing its lane; `warn` > 0 while the warning shows and it has not entered yet. */
 /** The train, the Tornabús or a march. `vertical`: it goes up or down a street instead of across. */
 export interface Vehicle extends Vec { kind: Lane['kind']; variant: number; dir: 1 | -1; warn: number; length: number; vertical: boolean }
@@ -128,7 +129,7 @@ function startLevel(s: GameState, rng: Rng, entry?: Side) {
   s.combo = 0;
   s.powerUp = null;
   s.nextPowerUp = POWERUP_EVERY;
-  s.traps = Array.from({ length: TRAPS }, (_, id) => ({ id, x: 0, y: 0, placed: false }));
+  s.traps = Array.from({ length: TRAPS }, (_, id) => ({ id, x: 0, y: 0, placed: false, used: false }));
   const kinds: EnemyKind[] = [
     ...Array<EnemyKind>(s.level).fill('jabali'),
     ...Array<EnemyKind>(Math.floor(s.level / 3)).fill('rata'),
@@ -357,7 +358,7 @@ function resolveContacts(s: GameState): GameEvent[] {
     if (e.caught) continue;
     const trap = s.traps.find((t) => t.placed && dist(t, e) < TRAP_DISTANCE);
     if (trap) {
-      trap.placed = false; // a used trap goes back to stock
+      Object.assign(trap, { placed: false, used: true }); // spent: it doesn't come back this level
       events.push(catchEnemy(s, e, 'trap'));
     } else if (g.dive > 0 && dist(g, e) < TACKLE_DISTANCE) {
       events.push(catchEnemy(s, e, 'tackle'));
@@ -394,7 +395,7 @@ function stepPowerUp(s: GameState, dt: number, rng: Rng): GameEvent[] {
   if (p && dist(p, s.guard) < CATCH_DISTANCE) {
     s.powerUp = null;
     if (p.kind === 'mate') s.clock = Math.min(CLOCK_START, s.clock + MATE_SECONDS);
-    else if (s.traps.length < MAX_TRAPS) s.traps.push({ id: s.traps.length, x: 0, y: 0, placed: false });
+    else { const spent = s.traps.find((t) => t.used); if (spent) spent.used = false; } // credencial: re-arms a spent trap
     return [{ type: 'powerUpTaken', kind: p.kind }];
   }
   if (p && (p.ttl -= dt) <= 0) {
@@ -409,12 +410,12 @@ function stepPowerUp(s: GameState, dt: number, rng: Rng): GameEvent[] {
   return [];
 }
 
-export const trapsLeft = (s: GameState) => s.traps.filter((t) => !t.placed).length;
+export const trapsLeft = (s: GameState) => s.traps.filter((t) => !t.placed && !t.used).length;
 
 /** Crouches and drops a cage just in front of the guard. */
 export function dropTrap(s: GameState): GameEvent[] {
   const g = s.guard;
-  const trap = s.traps.find((t) => !t.placed);
+  const trap = s.traps.find((t) => !t.placed && !t.used);
   if (s.over || busy(g) || !trap) return [];
   const at = {
     x: Math.min(BOUNDS.maxX, Math.max(BOUNDS.minX, g.x + g.side * 0.9)),

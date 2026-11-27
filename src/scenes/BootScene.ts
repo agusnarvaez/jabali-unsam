@@ -18,21 +18,27 @@ const pieces = (sheet: string) => Array.from({ length: PIECES[sheet] }, (_, i) =
 const RUNNERS = ['guardia-lado', 'jabali-lado', 'jabali-patas']; // loaded first: they run along the loading bar while the rest comes in
 const BAR = 600;
 
+const SCENE = 'fondo-2'; // the strip of campus the chase runs across while loading
+
 export class BootScene extends Phaser.Scene {
   private progress = 0;
   private runners: Puppet[] = [];
+  private ground?: Phaser.GameObjects.TileSprite;
 
   constructor() { super('boot'); }
 
   preload() {
     for (const key of RUNNERS.flatMap(pieces)) this.load.image(key, `assets/${key}.webp`);
+    this.load.image(SCENE, `assets/${SCENE}.webp`);
   }
 
   create() {
-    const { width, height } = this.scale;
-    const bar = this.add.rectangle(width / 2 - BAR / 2, height / 2, 0, 24, 0xe8a33d).setOrigin(0, 0.5);
-    this.add.rectangle(width / 2, height / 2, BAR + 4, 28).setStrokeStyle(2, 0xf4ecd8);
-    // The loading bar is a chase: the boar runs just ahead of the progress, the guard right behind it.
+    const { width, height } = this.scale, cx = width / 2, cy = height / 2;
+    // The chase: a strip of campus scrolls by while the guard runs after the boar; the bar fills underneath.
+    this.ground = this.add.tileSprite(cx, cy - 40, BAR, 230, SCENE).setTileScale(0.75);
+    this.add.rectangle(cx, cy - 40, BAR + 6, 236).setStrokeStyle(4, 0xe8a33d);
+    const bar = this.add.rectangle(cx - BAR / 2, cy + 110, 0, 20, 0xe8a33d).setOrigin(0, 0.5);
+    this.add.rectangle(cx, cy + 110, BAR + 4, 24).setStrokeStyle(2, 0xf4ecd8);
     this.runners = [RIGS.guardia.side, RIGS.jabali.side].map((rig) => buildPuppet(this, rig));
     for (const p of this.runners) {
       p.root.setVisible(true);
@@ -40,7 +46,7 @@ export class BootScene extends Phaser.Scene {
     }
     this.load.on('progress', (p: number) => (bar.width = BAR * (this.progress = p)));
     const rest = Object.keys(PIECES).filter((s) => !RUNNERS.includes(s)).flatMap(pieces);
-    for (const key of [...IMAGES, ...rest]) this.load.image(key, `assets/${key}.webp`);
+    for (const key of [...IMAGES.filter((k) => k !== SCENE), ...rest]) this.load.image(key, `assets/${key}.webp`);
     this.load.audio('musica', 'assets/elJabali.mp3');
     this.load.audio('grito', 'assets/jabaliGrito.mp3');
     this.load.audio('wilhelm', 'assets/wilhelm.mp3');
@@ -48,14 +54,24 @@ export class BootScene extends Phaser.Scene {
     this.load.start();
   }
 
-  update(time: number) {
+  update(time: number, delta: number) {
     const { width, height } = this.scale;
-    const t = time / 1000, x = width / 2 - BAR / 2 + BAR * this.progress, feet = height / 2 - 16;
+    const t = time / 1000, feet = height / 2 + 55, cx = width / 2;
+    this.ground!.tilePositionX += delta * 0.45; // the campus rushes by
     const [guard, boar] = this.runners;
-    posePuppet(guard, 'side', t * 2.4, 1.2, 0.1, 0, t);
-    posePuppet(boar, 'side', t * 3 + 0.3, 1.3, -0.1, 0, t);
-    guard.root.setPosition(Math.max(width / 2 - BAR / 2 + 30, x - 50), feet).setAngle(6); // leaning into the run
-    boar.root.setPosition(x + 50, feet - Math.abs(Math.sin(t * 9.4)) * 4).setAngle(-2);
+    posePuppet(guard, 'side', t * 3.2, 1.5, 0.15, 0, t); // flat out, head down
+    posePuppet(boar, 'side', t * 3.8 + 0.3, 1.5, -0.1, 0, t);
+    // The boar keeps its lead, the guard gains a little as the bar fills and drops back now and then.
+    const gap = 210 - this.progress * 70 + Math.sin(t * 1.3) * 25;
+    boar.root.setPosition(cx + 120, feet - Math.abs(Math.sin(t * 11.9)) * 6).setAngle(-3);
+    guard.root.setPosition(cx + 120 - gap, feet - Math.abs(Math.sin(t * 10)) * 5).setAngle(12); // leaning into the run
+    if (Math.random() < 0.3) for (const r of this.runners) this.puff(r.root.x - 25, feet);
+  }
+
+  /** A puff of dust kicked up behind a runner, blown back by the scrolling ground. */
+  private puff(x: number, y: number) {
+    const d = this.add.circle(x, y, 5 + Math.random() * 5, 0xd8c8a8, 0.8);
+    this.tweens.add({ targets: d, x: x - 60, y: y - 8, scale: 2, alpha: 0, duration: 400, onComplete: () => d.destroy() });
   }
 
   private async ready() {
