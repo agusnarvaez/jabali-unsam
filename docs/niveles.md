@@ -1,7 +1,7 @@
 # Niveles: recorrido por el Campus Miguelete
 
 Plan de 18 niveles armado con el relevamiento de fotos (`art/referencias/`, fuera de git) y el plano oficial
-(`art/referencias/plano-campus-2022.pdf`, `edificios-nuevos-2023/MASTERPLAN-EDIFICIOS-SENALADOS.jpg`).
+(`art/referencias/plano-campus-2022.pdf`, `art/referencias/edificios-nuevos-2023/MASTERPLAN-EDIFICIOS-SENALADOS.jpg`).
 Las fotos son sólo referencia para dibujar los fondos; no van dentro del juego.
 
 Estado: **hecho** = fondo y obstáculos integrados; **fotos** = hay referencias para pedir el fondo;
@@ -26,7 +26,7 @@ Estado: **hecho** = fondo y obstáculos integrados; **fotos** = hay referencias 
 | 8 | La Carpa | Carpa ovalada en el medio | Se rodea en círculo | hecho (fondo-4) |
 | 9 | Edificio de Containers | Torres de containers, escaleras exteriores | Pasillos angostos | faltan fotos |
 | 10 | Laboratorios (Bioseguridad e IIB) | Dos edificios, tubos de gas | Embudos entre edificios | hecho (fondo-5) |
-| 11 | Nanoatelier y 3iA | Módulos chicos, canteros | Laberinto de módulos | hecho (fondo-3ia) |
+| 11 | 3iA y Nanoatelier | Módulos chicos, canteros | Laberinto de módulos | hecho (fondo-3ia) |
 | 12 | TDA y TICA | Torres altas, plaza seca | Plaza abierta con sombras | hecho (fondo-tda) |
 
 ## Acto 3: hacia la salida

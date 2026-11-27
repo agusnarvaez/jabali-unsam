@@ -29,24 +29,50 @@ En otra terminal:
 $env:VITE_USE_EMULATORS = '1'; npm run dev
 ```
 
-## Tests
+## Cómo se juega
+
+Flechas, WASD o el D-pad para moverte. **Espacio** (o TACLEAR) para tirarte de palomita: atrapás lo que toques en el
+aire; si errás, quedás un rato en el piso. **E** (o TRAMPA) para dejar una jaula. Cuando atrapás a todos, la zona
+queda limpia y una flecha te lleva caminando a la siguiente zona del campus (minimapa abajo a la derecha). Ojo con el
+tren en las vías y con el Tornabús. Reglas completas en `docs/GDD.md`; recorrido de zonas en `docs/niveles.md`.
+
+## Tests y validaciones
 
 | Comando | Qué cubre |
 |---|---|
-| `npm test` | Reglas del juego (`src/logic`): movimiento, trampas, puntos, reloj, vidas, niveles |
+| `npm test` | Reglas del juego (`src/logic`): física, tacle, trampas, puntos, reloj, zonas y salidas, vehículos |
 | `npm run test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso |
 | `npm run test:e2e` | Playwright: carga, menú, jugar, mover y poner trampa en desktop y en un Pixel 7 |
-| `npm run prepush` | typecheck + lint + tests (lo usa el hook de pre-push) |
+| `npm run check:docs` | Que la documentación no nombre archivos o funciones que ya no existen, y que cada zona esté en `docs/niveles.md` |
+| `npm run prepush` | Tipos + lint + tests + documentación |
+
+**Hooks de git** (en `.githooks/`, se activan solos con `npm install`):
+
+- `pre-commit`: tipos, lint, tests del juego y documentación.
+- `pre-push`: no deja pushear directo a `main` ni a `dev` (se cambian sólo con PRs hacia `dev`); corre lo mismo que
+  el commit, y las reglas de Firestore si las cambiaste (necesita Java y `firebase-tools`).
+
+Si un hook falla, se arregla la causa; no se saltea con `--no-verify`. El CI (`.github/workflows/ci.yml`) corre todo
+lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y en cada push a `main` y `dev`.
 
 ## Estructura
 
 - `src/logic/`: reglas puras, sin Phaser, con RNG con semilla. Es lo que se testea.
 - `src/scenes/`: Phaser sólo dibuja el estado y le pasa los inputs a `logic`.
+- `src/story.ts`: las zonas del campus en orden (`CAMPUS`): fondo, obstáculos calcados, posición en el minimapa,
+  carriles del tren o el Tornabús y el texto de cada una.
+- `src/config.ts`: todos los números del juego (tiempo, puntos, vidas, velocidades, vehículos).
 - `src/ui/`: controles táctiles (DOM) y los diálogos de login y de COLABORAR.
 - `src/firebase/`: auth, apodos y ranking.
-- `src/config.ts`: todos los números del juego (tiempo, puntos, vidas, velocidad).
-- `scripts/optimize-assets.mjs`: pasa los assets del TP original a WebP (1,2 MB a 140 KB) y genera los íconos.
-- `docs/GDD.md`: historia, reglas y lo que viene.
+- `scripts/import-art.mjs`: pasa el arte de `art/` (personajes por partes, fondos, vehículos) a `public/assets`.
+- `scripts/optimize-assets.mjs`: pasa los assets del TP original a WebP y genera los íconos.
+- `docs/GDD.md`: historia, reglas y lo que viene. `docs/niveles.md`: el recorrido de zonas.
+
+### Sumar una zona
+
+1. Dibujá el fondo (vista cenital, 3:2) y guardalo como `art/fondo-<nombre>.png`; `npm run assets` lo recorta.
+2. En `src/story.ts`, calcá los obstáculos en celdas (15 × 12). En desarrollo, la tecla **O** los dibuja sobre el fondo.
+3. Agregá la zona a `CAMPUS` y a `docs/niveles.md` (el chequeo de documentación lo pide), y el fondo en `src/scenes/BootScene.ts`.
 
 ## Colaborar
 
