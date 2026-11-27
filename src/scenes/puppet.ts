@@ -10,7 +10,7 @@ import { stride } from '../logic/gait';
  * Top-level pieces are listed back to front; kids are drawn over their parent unless `back`.
  */
 export type View = 'side' | 'front' | 'back';
-type Drive = 'body' | 'head' | 'tail' | 'hip' | 'knee' | 'shoulder' | 'elbow';
+type Drive = 'body' | 'head' | 'tail' | 'hip' | 'knee' | 'shoulder' | 'elbow' | 'hold' | 'flag'; // hold: an arm carrying something, still
 type V2 = [number, number];
 export interface RigPart {
   tex: string; o: V2; at: V2; drive: Drive;
@@ -118,6 +118,43 @@ export const RIGS: Record<'guardia' | 'jabali' | 'rata', Partial<Record<View, Ri
   },
 };
 
+/**
+ * A militant of a march (art/militante-*.png): one body, three faces (0–2), carrying a flag (art/marcha-cosas.png:
+ * 0 Argentina, 1 red) or a bombo (2) or nothing. The raised hand holds a stick; the flag's pole goes over it.
+ */
+export function militante(face: number, item?: 0 | 1 | 2): Partial<Record<View, Rig>> & { side: Rig } {
+  const flag = (at: V2): RigPart[] => (item === 0 || item === 1 ? [piece(`marcha-${item}`, [0.17, 0.75], at, 'flag', { size: [1.3, 1.3] })] : []);
+  const bombo = (at: V2, back: boolean): RigPart[] => (item === 2 ? [piece('marcha-2', [0.5, 0.5], at, 'hold', { size: [0.55, 0.55], back })] : []);
+  interface Fit { torso: V2; neck: V2; hip: V2; knee: V2; thigh: V2; calf: V2; shoulder: V2; elbow: V2; arm: V2; fore: V2; fist: V2; drum: V2 }
+  const view = (sheet: string, faces: V2[], o: Fit, height: number, sideOn: boolean): Rig => {
+    const leg = piece(`${sheet}-6`, o.thigh, o.hip, 'hip', { kids: [piece(`${sheet}-7`, o.calf, o.knee, 'knee')] });
+    const arm = (withFlag: boolean) => piece(`${sheet}-4`, o.arm, o.shoulder, 'hold', {
+      kids: [piece(`${sheet}-5`, o.fore, o.elbow, 'hold', { kids: withFlag ? flag(o.fist) : [] })],
+    });
+    const torso = piece(`${sheet}-3`, o.torso, [0, o.hip[1]], 'body', {
+      kids: [...bombo(o.drum, sheet.endsWith('espaldas')), piece(`${sheet}-${face}`, faces[face], o.neck, 'head')],
+    });
+    const parts = sideOn
+      ? [far(arm(false), -30), far(leg, -20), torso, leg, arm(true)]
+      : [{ ...leg, at: [-o.hip[0], o.hip[1]] as V2 }, mirror({ ...leg, at: [-o.hip[0], o.hip[1]] as V2 }), torso, arm(true), mirror(arm(false), 0)];
+    return { scale: (CELL * 1.35) / (height / 4), parts };
+  };
+  return {
+    side: view('militante-lado', [[0.45, 0.9], [0.37, 0.95], [0.5, 0.95]], {
+      torso: [0.6, 0.92], neck: [15, -401], hip: [0, -628], thigh: [0.687, 0.132], knee: [-70, 266], calf: [0.545, 0.113],
+      shoulder: [8, -954], arm: [0.67, 0.125], elbow: [-15, 267], fore: [0.09, 0.43], fist: [207, 8], drum: [130, -210],
+    }, 1443, true),
+    front: view('militante-frente', [[0.5, 0.85], [0.54, 0.93], [0.52, 0.93]], {
+      torso: [0.52, 0.9], neck: [16, -395], hip: [58, -704], thigh: [0.564, 0.114], knee: [-26, 289], calf: [0.503, 0.102],
+      shoulder: [165, -1024], arm: [0.569, 0.119], elbow: [5, 282], fore: [0.12, 0.46], fist: [172, 0], drum: [0, -200],
+    }, 1490, false),
+    back: view('militante-espaldas', [[0.55, 0.88], [0.53, 0.95], [0.5, 0.95]], {
+      torso: [0.51, 0.9], neck: [3, -405], hip: [50, -689], thigh: [0.511, 0.13], knee: [-6, 273], calf: [0.482, 0.114],
+      shoulder: [155, -1019], arm: [0.588, 0.131], elbow: [-36, 276], fore: [0.12, 0.47], fist: [173, -9], drum: [0, -200],
+    }, 1500, false),
+  };
+}
+
 export interface Joint { part: RigPart; c: Phaser.GameObjects.Container; img: Phaser.GameObjects.Image; y0: number; phase: number; far: boolean; sx: number; sy: number }
 export interface Puppet { root: Phaser.GameObjects.Container; joints: Joint[]; knees: boolean }
 
@@ -159,13 +196,14 @@ export function posePuppet(p: Puppet, view: View, u: number, swing: number, head
       else c.setRotation(head);
     }
     if (part.drive === 'tail') deg = Math.sin(now * 9) * (10 + 12 * swing);
+    if (part.drive === 'flag') deg = Math.sin(now * 5 + phase * 9) * 6; // flaps as they walk
     if (part.drive === 'hip') deg = -s.hip * swing - (part.kids ? crouch * 35 : 0); // forward is anticlockwise
     if (part.drive === 'knee') deg = s.knee * bend + crouch * 70;
     if (part.drive === 'shoulder') deg = -s.hip * swing * 0.8;
     if (part.drive === 'elbow') deg = -(10 + Math.max(0, s.hip) * 0.8) * bend;
     if (c.parentContainer === p.root && part.drive !== 'hip') c.y = y0 + lift;
     if (part.drive === 'head' || part.drive === 'body') continue;
-    if (!flat || part.drive === 'tail') c.setAngle(deg);
+    if (!flat || part.drive === 'tail' || part.drive === 'flag') c.setAngle(deg);
     else c.setAngle(deg * 0.1).setScale(sx, sy * (1 - Math.min(0.4, Math.abs(deg) / 160)));
   }
 }

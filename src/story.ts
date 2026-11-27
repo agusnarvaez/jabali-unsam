@@ -3,8 +3,11 @@
 import { MORDOR_LEVEL } from './config';
 import type { Obstacle } from './logic/board';
 
-/** A straight lane a vehicle crosses now and then, at height `y` (cells), from one side of the zone to the other. */
-export interface Lane { kind: 'train' | 'bus'; y: number }
+/**
+ * A straight lane something crosses now and then, from one side of the zone to the other: across at height `y` (cells),
+ * or (marches only, down a street) up or down at column `x`.
+ */
+export type Lane = { kind: 'train' | 'bus' | 'march'; y: number } | { kind: 'march'; x: number };
 /**
  * obstacles: what blocks the way in this zone's background, in cells (traced from the drawing).
  * map: where it is on the campus minimap (0–1 across, 0–1 down); the exit points toward the next zone's spot.
@@ -152,17 +155,17 @@ export const CAMPUS: Zone[] = [
   { name: 'Tornavía', map: { x: 0.1, y: 0.6 }, background: 'fondo-1', obstacles: TORNAVIA, tint: 0xffffff, intro: 'Junio de 2018. Un jabalí cruzó el arroyo y apareció en el patio del Tornavía. Encerralo sin lastimarlo antes de que termine tu turno.' },
   { name: 'Vías del Mitre', map: { x: 0.22, y: 0.18 }, lanes: [{ kind: 'train', y: 9.4 }, { kind: 'train', y: 10.5 }], background: 'fondo-vias', obstacles: VIAS, tint: 0xffffff, intro: 'Se escapó por el andén de la estación Miguelete. Ahora son dos, y no hay muchos lugares para acorralarlos.' },
   { name: 'Auditorio Tanque', map: { x: 0.2, y: 0.55 }, background: 'fondo-2', obstacles: TANQUES, tint: 0xffffff, intro: 'Se metieron entre el Tanque y el MicroLab, y aparecieron las ratas, que pican en velocidad.' },
-  { name: 'Rectorado', map: { x: 0.27, y: 0.75 }, lanes: [{ kind: 'bus', y: 4.95 }], background: 'fondo-rectorado', obstacles: RECTORADO, tint: 0xffffff, intro: 'Están en la explanada del Rectorado, abierta y sin rincones. Usá las trampas: dejalas en el camino y empujalos hacia ellas.' },
+  { name: 'Rectorado', map: { x: 0.27, y: 0.75 }, lanes: [{ kind: 'bus', y: 4.95 }, { kind: 'march', y: 4.95 }], background: 'fondo-rectorado', obstacles: RECTORADO, tint: 0xffffff, intro: 'Están en la explanada del Rectorado, abierta y sin rincones. Usá las trampas: dejalas en el camino y empujalos hacia ellas.' },
   { name: 'Parque de Esculturas', map: { x: 0.31, y: 0.5 }, background: 'fondo-esculturas', obstacles: ESCULTURAS, tint: 0xffffff, intro: 'Se esconden entre las esculturas del campus. Un mate te da tiempo extra; una credencial, otra trampa.' },
   { name: 'Comedor Mensa', map: { x: 0.36, y: 0.62 }, background: 'fondo-3', obstacles: COMEDOR, tint: 0xffffff, intro: 'Olieron el choripán de la Mensa. Si atrapás varios seguidos, el combo multiplica los puntos.' },
   { name: 'La Carpa', map: { x: 0.42, y: 0.8 }, background: 'fondo-4', obstacles: CARPA, tint: 0xffffff, intro: 'Dan vueltas alrededor de la Carpa. Acorralados contra una pared embisten: esquivalos y tacleálos cuando se cansan.' },
-  { name: 'Laboratorios', map: { x: 0.46, y: 0.55 }, background: 'fondo-5', obstacles: LABS, tint: 0xffffff, intro: 'Corren entre Bioseguridad y el IIB. Los pasillos entre edificios son buenos embudos.' },
+  { name: 'Laboratorios', map: { x: 0.46, y: 0.55 }, lanes: [{ kind: 'march', x: 7.6 }], background: 'fondo-5', obstacles: LABS, tint: 0xffffff, intro: 'Corren entre Bioseguridad y el IIB. Los pasillos entre edificios son buenos embudos.' },
   { name: '3iA y Nanoatelier', map: { x: 0.5, y: 0.4 }, background: 'fondo-3ia', obstacles: TRES_IA, tint: 0xffffff, intro: 'Se metieron entre los módulos de investigación. Cuidado con los pasillos angostos.' },
-  { name: 'TDA y TICA', map: { x: 0.57, y: 0.32 }, lanes: [{ kind: 'bus', y: 7.35 }], background: 'fondo-tda', obstacles: TDA, tint: 0xffffff, intro: 'Corren por la plaza seca entre la TDA y la TICA. Hay un pasillo angosto entre las dos torres: usalo para cortarles el paso.' },
-  { name: 'Aulario', map: { x: 0.76, y: 0.45 }, lanes: [{ kind: 'bus', y: 7.3 }], background: 'fondo-aulario', obstacles: AULARIO, tint: 0xffffff, intro: 'Corren por los pasillos entre las naves del Aulario: si entrás por uno, se escapan por el de al lado.' },
-  { name: 'Ciencias Sociales', map: { x: 0.82, y: 0.7 }, lanes: [{ kind: 'bus', y: 6.65 }], background: 'fondo-sociales', obstacles: SOCIALES, tint: 0xffffff, intro: 'Llegaron a Ciencias Sociales. La fila de árboles parte la plaza en dos: rodeala o metete entre los troncos.' },
-  { name: 'Edificio ITS', map: { x: 0.9, y: 0.8 }, background: 'fondo-its', obstacles: ITS, tint: 0xffffff, intro: 'Ya ven la avenida desde el ITS. Que no lleguen a la vereda.' },
-  { name: '25 de Mayo', map: { x: 0.3, y: 0.93 }, background: 'fondo-6', obstacles: ENTRADA, tint: 0xffffff, intro: 'Están llegando a la entrada de 25 de Mayo. Si cruzan la reja, se van a la avenida: atrapalos antes.' },
+  { name: 'TDA y TICA', map: { x: 0.57, y: 0.32 }, lanes: [{ kind: 'bus', y: 7.35 }, { kind: 'march', y: 10.3 }], background: 'fondo-tda', obstacles: TDA, tint: 0xffffff, intro: 'Corren por la plaza seca entre la TDA y la TICA. Hay un pasillo angosto entre las dos torres: usalo para cortarles el paso.' },
+  { name: 'Aulario', map: { x: 0.76, y: 0.45 }, lanes: [{ kind: 'bus', y: 7.3 }, { kind: 'march', x: 7.4 }], background: 'fondo-aulario', obstacles: AULARIO, tint: 0xffffff, intro: 'Corren por los pasillos entre las naves del Aulario: si entrás por uno, se escapan por el de al lado.' },
+  { name: 'Ciencias Sociales', map: { x: 0.82, y: 0.7 }, lanes: [{ kind: 'bus', y: 6.65 }, { kind: 'march', x: 7.2 }], background: 'fondo-sociales', obstacles: SOCIALES, tint: 0xffffff, intro: 'Llegaron a Ciencias Sociales. La fila de árboles parte la plaza en dos: rodeala o metete entre los troncos.' },
+  { name: 'Edificio ITS', map: { x: 0.9, y: 0.8 }, lanes: [{ kind: 'march', y: 11.1 }], background: 'fondo-its', obstacles: ITS, tint: 0xffffff, intro: 'Ya ven la avenida desde el ITS. Que no lleguen a la vereda.' },
+  { name: '25 de Mayo', map: { x: 0.3, y: 0.93 }, lanes: [{ kind: 'march', y: 11.1 }], background: 'fondo-6', obstacles: ENTRADA, tint: 0xffffff, intro: 'Están llegando a la entrada de 25 de Mayo. Si cruzan la reja, se van a la avenida: atrapalos antes.' },
 ];
 
 export function zoneFor(level: number): Zone {
