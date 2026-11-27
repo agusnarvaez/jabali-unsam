@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/app';
 import { logout, onPlayer, type Player } from '../firebase/player';
 import { openAuth } from '../ui/authDialog';
+import { openContribute } from '../ui/contributeDialog';
 import { onControl } from '../ui/controls';
 import { COLORS, fit, soundButton, textStyle, toggleMute } from './ui';
 
@@ -57,9 +58,10 @@ export class MenuScene extends Phaser.Scene {
         label: () => (this.player?.nickname ? `SALIR (${this.player.nickname})` : 'INGRESAR'),
         action: () => (this.player ? void logout() : void openAuth()),
       });
+      this.items.push({ label: () => 'COLABORAR', action: () => void openContribute() });
     }
     this.items.forEach((item, i) => {
-      item.text = this.add.text(width / 2, 260 + i * 68, item.label(), textStyle(26)).setOrigin(0.5)
+      item.text = this.add.text(width / 2, 260 + i * 56, item.label(), textStyle(26)).setOrigin(0.5)
         .setInteractive({ useHandCursor: true })
         .on('pointerover', () => this.select(i))
         .on('pointerdown', () => this.activate(i));
