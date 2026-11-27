@@ -55,6 +55,11 @@ Hecho (v0.2):
 - Combo: atrapar dentro de los 3 s del anterior multiplica los puntos (x2, x3, x4).
 - Power-ups cada 20 s, duran 10 s: mate (+15 s) y credencial (+1 trampa en el nivel, hasta 5).
 - Pausa con botón (para celular), menú de pausa con sonido y salir; partículas al atrapar.
+- Menú con la ilustración entera, INICIAR SESIÓN siempre a la vista y CONFIGURACIÓN: sonido, música y efectos por
+  separado, pantalla completa y controles táctiles (se recuerdan en el navegador).
+- El juego queda en 5:4 (1125x900). En pantallas anchas, las bandas de los costados muestran polaroids con recuerdos
+  de la historia (`index.html`). Las fotos son `art/polaroid-N.png` (cuadradas, hechas con ChatGPT); mientras no
+  estén, hay recortes provisorios del menú y de los fondos.
 
 Pendiente, de arriba hacia abajo:
 
@@ -75,6 +80,8 @@ Prioridad de arriba hacia abajo.
 2. **Modo historia**: viñetas tipo cómic y jefe final en calle Francia.
 3. **Dinámicas**:
    - Joystick virtual en celular en vez del D-pad.
+   - Polaroids que cambien con la zona (la selfie de La Carpa mientras jugás en La Carpa). Necesita que GameScene avise
+     el cambio de zona: va después del PR de animación.
    - Choripán: carnada que atrae a los enemigos.
    - Jefe: "El Jabalí de Miguelete", con patrones de carga y varias vidas.
 4. **Social**: ranking semanal, desafío diario con la misma semilla para todos (el RNG con semilla ya está), etiqueta de

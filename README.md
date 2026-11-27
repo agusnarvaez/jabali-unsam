@@ -42,7 +42,7 @@ tren en las vías y con el Tornabús. Reglas completas en `docs/GDD.md`; recorri
 |---|---|
 | `npm test` | Reglas del juego (`src/logic`): física, tacle, trampas, puntos, reloj, zonas y salidas, vehículos |
 | `npm run test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso |
-| `npm run test:e2e` | Playwright: carga, menú, jugar, mover y poner trampa en desktop y en un Pixel 7 |
+| `npm run test:e2e` | Playwright: carga, menú, jugar, mover, poner trampa y CONFIGURACIÓN en desktop y en un Pixel 7 |
 | `npm run check:docs` | Que la documentación no nombre archivos o funciones que ya no existen, y que cada zona esté en `docs/niveles.md` |
 | `npm run prepush` | Tipos + lint + tests + documentación |
 
