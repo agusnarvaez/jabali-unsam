@@ -198,7 +198,7 @@ export function posePuppet(p: Puppet, view: View, u: number, swing: number, head
     if (part.drive === 'tail') deg = Math.sin(now * 9) * (10 + 12 * swing);
     if (part.drive === 'flag') deg = Math.sin(now * 5 + phase * 9) * 6; // flaps as they walk
     if (part.drive === 'hip') deg = -s.hip * swing - (part.kids ? crouch * 35 : 0); // forward is anticlockwise
-    if (part.drive === 'knee') deg = s.knee * bend + crouch * 70;
+    if (part.drive === 'knee') deg = s.knee * bend * 1.3 + crouch * 70; // a bit more than real, so the knee reads at this size
     if (part.drive === 'shoulder') deg = -s.hip * swing * 0.8;
     if (part.drive === 'elbow') deg = -(10 + Math.max(0, s.hip) * 0.8) * bend;
     if (c.parentContainer === p.root && part.drive !== 'hip') c.y = y0 + lift;
