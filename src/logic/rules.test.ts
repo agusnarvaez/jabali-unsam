@@ -481,14 +481,16 @@ describe('walking across the campus', () => {
   });
 
   it('zones with a drawn path are entered and left on it', () => {
-    for (let level = 2; level <= CAMPUS.length; level++) {
+    for (let level = 1; level <= CAMPUS.length; level++) {
       const { entry, exit } = CAMPUS[level - 1];
       if (!entry && !exit) continue;
-      const s = newGame(seeded(level));
-      s.level = level - 1;
-      s.enemies = [];
-      s.cleared = true;
-      leaveZone(s, seeded(level));
+      const s = newGame(seeded(level)); // level 1: the game starts there
+      if (level > 1) {
+        s.level = level - 1;
+        s.enemies = [];
+        s.cleared = true;
+        leaveZone(s, seeded(level));
+      }
       const along = (side: string, p: { x: number; y: number }) => (side === 'up' || side === 'down' ? p.x : p.y);
       if (entry) expect(Math.abs(along(entry.side, s.guard) - entry.at)).toBeLessThan(0.5);
       if (exit) {
