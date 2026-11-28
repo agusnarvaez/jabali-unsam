@@ -3,10 +3,10 @@ import {
   CATCH_POINTS, CHARGE_WINDUP, DIVE_TIME, LAND_TIME, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, MAX_TRAPS, POWERUP_EVERY,
   POWERUP_TTL, ROWS, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS, RUN_OVER_STUN, VEHICLES,
 } from '../config';
-import { BOUNDS, OPPOSITE, dist, edgeSpot, gap, inBounds, type Obstacle } from './board';
+import { BOUNDS, OPPOSITE, clearance, dist, edgeSpot, gap, inBounds, onMainGround, type Obstacle } from './board';
 import { seeded } from './rng';
 import { CAMPUS } from '../story';
-import { dropTrap, leaveZone, makeEnemy, newGame, step, tackle, trapsLeft, type GameEvent, type GameState } from './rules';
+import { doorSpot, dropTrap, leaveZone, makeEnemy, newGame, step, tackle, trapsLeft, type GameEvent, type GameState } from './rules';
 
 const rng = () => seeded(42);
 /** A level-1 game on an empty board (no zone obstacles), guard in the middle, so each test sets up its own scene. */
@@ -398,6 +398,24 @@ describe('obstacles', () => {
     }
   });
 
+  it('sliding along an arena never makes anyone jump (Tornavía: the guard hopped past trees and got stuck at the edge)', () => {
+    const s = newGame(rng());
+    s.enemies = [];
+    const g = s.guard;
+    for (let x = 0.5; x < 15; x += 0.5)
+      for (let y = 1.5; y < 12; y += 0.5)
+        for (let a = 0; a < 8; a++) {
+          Object.assign(g, { x, y, vx: 0, vy: 0, stun: 0, dive: 0, land: 0, crouch: 0 });
+          if (clearance(g, s.obstacles) < 0) continue;
+          const dir = { x: Math.cos((a * Math.PI) / 4), y: Math.sin((a * Math.PI) / 4) };
+          for (let t = 0; t < 1.5; t += STEP) {
+            const from = { x: g.x, y: g.y };
+            step(s, dir, STEP, rng());
+            expect(dist(from, g)).toBeLessThan(GUARD_SPEED * STEP * 2); // walking speed, give or take a slide
+          }
+        }
+  });
+
   it('traps cannot go inside one', () => {
     const r = rng();
     const s = game(r);
@@ -423,7 +441,23 @@ describe('drawn zones', () => {
         }
         expect(s.obstacles.length).toBeGreaterThan(0);
         for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.2);
+        for (const b of [s.guard, ...s.enemies]) expect(onMainGround(b, s.obstacles)).toBe(true); // nobody in a walled-off nook
       }
+  });
+
+  it('nooks walled off by the drawing are not main ground; the ways in and out are', () => {
+    const tda = CAMPUS.find((z) => z.name === 'TDA y TICA')!.obstacles;
+    expect(clearance({ x: 3.1, y: 3.6 }, tda)).toBeGreaterThan(0.2); // free, but boxed in by a planter, a lamp and bollards
+    expect(onMainGround({ x: 3.1, y: 3.6 }, tda)).toBe(false);
+    for (const [i, zone] of CAMPUS.entries()) {
+      const s = newGame(seeded(i));
+      s.level = i + 1;
+      s.obstacles = zone.obstacles;
+      for (const side of ['left', 'right', 'up', 'down'] as const) {
+        const door = doorSpot(s, side);
+        if (door) expect(onMainGround(door, s.obstacles)).toBe(true);
+      }
+    }
   });
 });
 
@@ -439,6 +473,24 @@ describe('walking across the campus', () => {
       }
       expect(edgeSpot(s.exit, s.obstacles)).not.toBeNull();
       if (level > 1) for (const o of s.obstacles) expect(gap(o, s.guard)).toBeGreaterThan(0.2); // came in on free ground
+    }
+  });
+
+  it('zones with a drawn path are entered and left on it', () => {
+    for (let level = 2; level <= CAMPUS.length; level++) {
+      const { entry, exit } = CAMPUS[level - 1];
+      if (!entry && !exit) continue;
+      const s = newGame(seeded(level));
+      s.level = level - 1;
+      s.enemies = [];
+      s.cleared = true;
+      leaveZone(s, seeded(level));
+      const along = (side: string, p: { x: number; y: number }) => (side === 'up' || side === 'down' ? p.x : p.y);
+      if (entry) expect(Math.abs(along(entry.side, s.guard) - entry.at)).toBeLessThan(0.5);
+      if (exit) {
+        expect(s.exit).toBe(exit.side);
+        expect(Math.abs(along(exit.side, doorSpot(s, exit.side)!) - exit.at)).toBeLessThan(0.5);
+      }
     }
   });
 

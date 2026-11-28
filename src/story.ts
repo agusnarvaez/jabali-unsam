@@ -1,7 +1,7 @@
 // Operación Miguelete: one campus zone per level, in the order you would walk the campus, then "horas extra" on loop.
 // Fiction inspired by the boar that crossed Campus Miguelete on 14/6/2018. No real people.
 import { MORDOR_LEVEL } from './config';
-import type { Obstacle } from './logic/board';
+import type { Door, Obstacle } from './logic/board';
 
 /**
  * A straight lane something crosses now and then, from one side of the zone to the other: across at height `y` (cells),
@@ -11,22 +11,34 @@ export type Lane = { kind: 'train' | 'bus' | 'march'; y: number } | { kind: 'mar
 /**
  * obstacles: what blocks the way in this zone's background, in cells (traced from the drawing).
  * map: where it is on the campus minimap (0–1 across, 0–1 down); the exit points toward the next zone's spot.
+ * props: pieces of the background drawn again over the characters behind them (see Prop).
+ * entry/exit: where the drawn path comes in and goes out, when it matters (otherwise: the exit toward the next zone on
+ * the map, the entry opposite the previous zone's exit, both near the middle of their edge).
  */
 export interface Zone {
   name: string; intro: string; tint: number; background: string; obstacles: Obstacle[]; map: { x: number; y: number }; lanes?: Lane[];
+  entry?: Door; exit?: Door; props?: Prop[];
 }
+
+/**
+ * Something tall in the background (a sculpture), cut out of it by scripts/import-art.mjs and drawn on top again at
+ * x/y (its image's top-left, in cells, same box as there), so whoever walks behind it is hidden. `ground`: the y (cells)
+ * where it stands, which sorts it among the characters (they are sorted by their feet).
+ */
+export interface Prop { key: string; x: number; y: number; ground: number }
 
 const tree = (x: number, y: number, r = 0.5): Obstacle => ({ kind: 'circle', x, y, r });
 
 // Traced on art/fondo-N.png (dev build: press O in game to see them over the drawing).
 const TORNAVIA: Obstacle[] = [
   { kind: 'arena', x: 7.5, y: 6.56, a: 8.79, b: 5.6 }, // the ring building; a bit taller than drawn so the path at the bottom leads out
-  { kind: 'circle', x: 7.41, y: 6.04, r: 3.0 }, // turntable pit
-  // bleachers, wider at the bottom
-  { kind: 'rect', x: 0, y: 3.6, w: 2.2, h: 2.2 }, { kind: 'rect', x: 0, y: 5.8, w: 3.1, h: 2.2 },
-  { kind: 'rect', x: 12.8, y: 3.6, w: 2.2, h: 2.2 }, { kind: 'rect', x: 11.9, y: 5.8, w: 3.1, h: 2.2 },
+  // turntable pit, an oval: three overlapping circles, so the grass around it stays walkable
+  { kind: 'circle', x: 7.45, y: 6.1, r: 2.5 }, { kind: 'circle', x: 5.9, y: 6.1, r: 1.85 }, { kind: 'circle', x: 9.0, y: 6.1, r: 1.85 },
+  // bleachers, only the steps (the grass between them and the pit is walkable)
+  { kind: 'rect', x: 0, y: 3.6, w: 2.2, h: 2.6 }, { kind: 'rect', x: 0, y: 6.2, w: 1.85, h: 1.75 },
+  { kind: 'rect', x: 12.8, y: 3.6, w: 2.2, h: 2.6 }, { kind: 'rect', x: 13.15, y: 6.2, w: 1.85, h: 1.75 },
   tree(2.72, 2.17), tree(4.01, 1.64), tree(10.04, 1.52), tree(11.04, 1.64), tree(12.15, 2.23),
-  tree(1.61, 9.02, 0.7), tree(13.27, 8.9, 0.7),
+  tree(1.6, 9.3, 0.6), tree(13.3, 9.3, 0.6), // big trees: trunk and lower crown
   tree(4.71, 11.2, 0.35), tree(10.7, 11.0, 0.35), tree(12.86, 10.3, 0.35), tree(12.97, 2.93, 0.35),
 ];
 
@@ -34,7 +46,7 @@ const rect = (x: number, y: number, w: number, h: number): Obstacle => ({ kind: 
 const TANQUES: Obstacle[] = [
   { kind: 'circle', x: 2.6, y: 2.9, r: 2.7 }, rect(4.0, 3.6, 1.9, 2.0), // Auditorio Tanque + its entrance
   { kind: 'circle', x: 12.7, y: 8.0, r: 3.0 }, rect(8.2, 6.5, 1.6, 2.2), // MicroLab + its entrance
-  tree(6.2, 1.4, 1.0), tree(12.7, 1.1, 0.9), tree(14.8, 2.0, 0.6), tree(13.4, 4.5, 0.6),
+  tree(6.2, 1.4, 1.0), tree(12.6, 1.3, 0.75), tree(14.85, 2.0, 0.5), // the path out at the top right runs between the last two tree(13.4, 4.5, 0.6),
   tree(1.4, 9.9, 1.2), tree(3.3, 10.8, 1.0), tree(4.6, 11.2), tree(9.5, 9.9, 0.55), tree(14.3, 10.3, 1.0), tree(12.8, 11.3, 0.6),
   tree(0.4, 5.3, 0.4), tree(2.5, 5.9, 0.45),
   rect(9.0, 2.5, 1.1, 0.6), rect(1.0, 6.7, 1.1, 0.7), rect(7.2, 9.4, 1.1, 0.6), // benches
@@ -101,6 +113,15 @@ const ESCULTURAS: Obstacle[] = [
   tree(0.5, 11.1, 0.7), tree(14.5, 10.8, 0.7),
   lamp(6.27, 3.7), lamp(0.3, 5.9), lamp(6.2, 9.0), lamp(11.64, 11.2),
 ];
+// ground: the middle of the base each one stands on (its obstacle above).
+const ESCULTURAS_PROPS: Prop[] = [
+  { key: 'escultura-totem', x: 8.75, y: 0.1, ground: 4.65 }, { key: 'escultura-cortina', x: 12.3, y: 0.6, ground: 4.05 },
+  { key: 'escultura-disco', x: 2.0, y: 4.05, ground: 6.9 }, { key: 'escultura-rulos', x: 0.95, y: 7.3, ground: 10.1 },
+  { key: 'escultura-anillo', x: 11.55, y: 6.15, ground: 9.35 },
+  { key: 'escultura-u', x: 6.55, y: 4.9, ground: 5.5 }, { key: 'escultura-n', x: 8.1, y: 5.6, ground: 6.2 },
+  { key: 'escultura-s', x: 5.75, y: 6.65, ground: 7.2 }, { key: 'escultura-a', x: 7.4, y: 7.05, ground: 7.6 },
+  { key: 'escultura-m', x: 8.5, y: 7.55, ground: 8.1 },
+];
 const TRES_IA: Obstacle[] = [
   rect(0, 0, 2.0, 7.0), tree(1.47, 7.5, 0.2), rect(1.9, 0, 6.7, 6.7), // 3iA tower, its pillar, the main building
   rect(3.45, 6.9, 5.1, 1.0), tree(9.13, 5.73), // planter with bike racks, tree
@@ -154,9 +175,9 @@ const SOCIALES: Obstacle[] = [
 export const CAMPUS: Zone[] = [
   { name: 'Tornavía', map: { x: 0.1, y: 0.6 }, background: 'fondo-1', obstacles: TORNAVIA, tint: 0xffffff, intro: 'Junio de 2018. Un jabalí cruzó el arroyo y apareció en el patio del Tornavía. Encerralo sin lastimarlo antes de que termine tu turno.' },
   { name: 'Vías del Mitre', map: { x: 0.22, y: 0.18 }, lanes: [{ kind: 'train', y: 9.4 }, { kind: 'train', y: 10.5 }], background: 'fondo-vias', obstacles: VIAS, tint: 0xffffff, intro: 'Se escapó por el andén de la estación Miguelete. Ahora son dos, y no hay muchos lugares para acorralarlos.' },
-  { name: 'Auditorio Tanque', map: { x: 0.2, y: 0.55 }, background: 'fondo-2', obstacles: TANQUES, tint: 0xffffff, intro: 'Se metieron entre el Tanque y el MicroLab, y aparecieron las ratas, que pican en velocidad.' },
-  { name: 'Rectorado', map: { x: 0.27, y: 0.75 }, lanes: [{ kind: 'bus', y: 4.95 }, { kind: 'march', y: 4.95 }], background: 'fondo-rectorado', obstacles: RECTORADO, tint: 0xffffff, intro: 'Están en la explanada del Rectorado, abierta y sin rincones. Usá las trampas: dejalas en el camino y empujalos hacia ellas.' },
-  { name: 'Parque de Esculturas', map: { x: 0.31, y: 0.5 }, background: 'fondo-esculturas', obstacles: ESCULTURAS, tint: 0xffffff, intro: 'Se esconden entre las esculturas del campus. Un mate te da tiempo extra; una credencial, otra trampa.' },
+  { name: 'Auditorio Tanque', map: { x: 0.2, y: 0.55 }, entry: { side: 'left', at: 8.0 }, exit: { side: 'up', at: 13.9 }, background: 'fondo-2', obstacles: TANQUES, tint: 0xffffff, intro: 'Se metieron entre el Tanque y el MicroLab, y aparecieron las ratas, que pican en velocidad.' },
+  { name: 'Rectorado', map: { x: 0.27, y: 0.75 }, lanes: [{ kind: 'bus', y: 4.95 }, { kind: 'march', y: 4.95 }], entry: { side: 'right', at: 4.05 }, exit: { side: 'down', at: 4.2 }, background: 'fondo-rectorado', obstacles: RECTORADO, tint: 0xffffff, intro: 'Están en la explanada del Rectorado, abierta y sin rincones. Usá las trampas: dejalas en el camino y empujalos hacia ellas.' },
+  { name: 'Parque de Esculturas', map: { x: 0.31, y: 0.5 }, entry: { side: 'up', at: 11.9 }, background: 'fondo-esculturas', obstacles: ESCULTURAS, props: ESCULTURAS_PROPS, tint: 0xffffff, intro: 'Se esconden entre las esculturas del campus. Un mate te da tiempo extra; una credencial, otra trampa.' },
   { name: 'Comedor Mensa', map: { x: 0.36, y: 0.62 }, background: 'fondo-3', obstacles: COMEDOR, tint: 0xffffff, intro: 'Olieron el choripán de la Mensa. Si atrapás varios seguidos, el combo multiplica los puntos.' },
   { name: 'La Carpa', map: { x: 0.42, y: 0.8 }, background: 'fondo-4', obstacles: CARPA, tint: 0xffffff, intro: 'Dan vueltas alrededor de la Carpa. Acorralados contra una pared embisten: esquivalos y tacleálos cuando se cansan.' },
   { name: 'Laboratorios', map: { x: 0.46, y: 0.55 }, lanes: [{ kind: 'march', x: 7.6 }], background: 'fondo-5', obstacles: LABS, tint: 0xffffff, intro: 'Corren entre Bioseguridad y el IIB. Los pasillos entre edificios son buenos embudos.' },
