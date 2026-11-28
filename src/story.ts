@@ -28,21 +28,22 @@ export interface Zone {
 export interface Prop { key: string; x: number; y: number; ground: number }
 
 const tree = (x: number, y: number, r = 0.5): Obstacle => ({ kind: 'circle', x, y, r });
+const rect = (x: number, y: number, w: number, h: number): Obstacle => ({ kind: 'rect', x, y, w, h });
 
 // Traced on art/fondo-N.png (dev build: press O in game to see them over the drawing).
 const TORNAVIA: Obstacle[] = [
-  { kind: 'arena', x: 7.5, y: 6.56, a: 8.79, b: 5.6 }, // the ring building; a bit taller than drawn so the path at the bottom leads out
+  { kind: 'arena', x: 7.5, y: 6.56, a: 8.89, b: 5.19 }, // the ring building: its edge follows where the grass meets the roof
   // turntable pit, an oval: three overlapping circles, so the grass around it stays walkable
   { kind: 'circle', x: 7.45, y: 6.1, r: 2.5 }, { kind: 'circle', x: 5.9, y: 6.1, r: 1.85 }, { kind: 'circle', x: 9.0, y: 6.1, r: 1.85 },
-  // bleachers, only the steps (the grass between them and the pit is walkable)
-  { kind: 'rect', x: 0, y: 3.6, w: 2.2, h: 2.6 }, { kind: 'rect', x: 0, y: 6.2, w: 1.85, h: 1.75 },
-  { kind: 'rect', x: 12.8, y: 3.6, w: 2.2, h: 2.6 }, { kind: 'rect', x: 13.15, y: 6.2, w: 1.85, h: 1.75 },
+  // bleachers, only the steps, which curve in toward the middle (the path between their two blocks leads up to them)
+  rect(0, 3.6, 1.7, 0.5), rect(0, 4.1, 2.25, 1.1), rect(0, 5.2, 1.85, 2.75),
+  rect(13.3, 3.6, 1.7, 0.5), rect(12.75, 4.1, 2.25, 1.1), rect(13.15, 5.2, 1.85, 2.75),
   tree(2.72, 2.17), tree(4.01, 1.64), tree(10.04, 1.52), tree(11.04, 1.64), tree(12.15, 2.23),
-  tree(1.6, 9.3, 0.6), tree(13.3, 9.3, 0.6), // big trees: trunk and lower crown
-  tree(4.71, 11.2, 0.35), tree(10.7, 11.0, 0.35), tree(12.86, 10.3, 0.35), tree(12.97, 2.93, 0.35),
+  // the two big trees at the bottom block only by their trunk, so nobody gets boxed in between a crown and the ring
+  tree(1.6, 9.95, 0.3), tree(13.3, 9.95, 0.3),
+  tree(4.71, 11.2, 0.35), tree(10.7, 11.0, 0.35), tree(12.86, 10.3, 0.35), // bushes on the edge of the roof
 ];
 
-const rect = (x: number, y: number, w: number, h: number): Obstacle => ({ kind: 'rect', x, y, w, h });
 const TANQUES: Obstacle[] = [
   { kind: 'circle', x: 2.6, y: 2.9, r: 2.7 }, rect(4.0, 3.6, 1.9, 2.0), // Auditorio Tanque + its entrance
   { kind: 'circle', x: 12.7, y: 8.0, r: 3.0 }, rect(8.2, 6.5, 1.6, 2.2), // MicroLab + its entrance
