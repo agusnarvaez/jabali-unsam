@@ -59,5 +59,8 @@ En el juego (`src/story.ts`) los niveles siguen este orden salteando los que tod
   (`src/story.ts`): borde y altura del camino (Tanque, Rectorado y Esculturas).
 - Las puertas sólo se ponen donde se puede llegar caminando, y los animales y los power-ups no aparecen en rincones
   encerrados por el dibujo (árboles, faroles y bancos muy juntos): `onMainGround` en `src/logic/board.ts`.
-- Lo alto del fondo que tapa a quien pasa por detrás (las esculturas) se recorta aparte con
-  `scripts/import-art.mjs` y la zona lo lista en `props`, con la altura de su base.
+- Lo alto del fondo que tapa a quien pasa por detrás (copas de los árboles, esculturas, el mástil del Rectorado, el
+  obelisco de 25 de Mayo) se recorta aparte con `scripts/import-art.mjs`, según `src/props.json`: la forma de cada
+  recorte y la altura de su base. Los árboles grandes chocan sólo por el tronco, así se puede pasar por detrás de la copa.
+  Faltan las copas verdes (3iA, Tanque arriba a la derecha), las palmeras y los árboles de La Carpa: el recorte por color
+  no los separa bien del pasto.
