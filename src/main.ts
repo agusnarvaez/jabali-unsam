@@ -5,6 +5,10 @@ import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
 import { LeaderboardScene } from './scenes/LeaderboardScene';
 import { MenuScene } from './scenes/MenuScene';
+import { iconMask, type Icon } from './scenes/icons';
+
+// Pixel icons for the HTML buttons (see [data-icon] in style.css).
+document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => el.style.setProperty('--icon', iconMask(el.dataset.icon as Icon)));
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

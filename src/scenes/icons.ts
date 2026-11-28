@@ -17,6 +17,12 @@ const ICONS = {
   fullscreen: ['###..###', '#......#', '#......#', '........', '........', '#......#', '#......#', '###..###'],
   dpad: ['..####..', '..#..#..', '###..###', '#......#', '#......#', '###..###', '..#..#..', '..####..'],
   back: ['...#....', '..##....', '.#######', '########', '.#######', '..##....', '...#....', '........'],
+  home: ['...##...', '..####..', '.######.', '########', '.#....#.', '.#.##.#.', '.#.##.#.', '.######.'],
+  retry: ['..####.#', '.#....##', '#....###', '#.......', '#.......', '#......#', '.#....#.', '..####..'],
+  login: ['....####', '....#..#', '..#.#..#', '#####..#', '..#.#..#', '....#..#', '....#..#', '....####'],
+  userPlus: ['..##....', '.####...', '.####.#.', '..##.###', '......#.', '.####...', '######..', '######..'],
+  key: ['........', '.##.....', '#..#....', '#..#####', '#..#.#.#', '.##.....', '........', '........'],
+  close: ['##....##', '.##..##.', '..####..', '...##...', '..####..', '.##..##.', '##....##', '........'],
 } satisfies Record<string, string[]>;
 export type Icon = keyof typeof ICONS;
 
@@ -35,4 +41,11 @@ export function iconTexture(scene: Phaser.Scene, name: Icon) {
   g.generateTexture(key, 8 * S + 4, 8 * S + 4);
   g.destroy();
   return key;
+}
+
+/** The same icon for HTML, as a CSS mask: elements with data-icon="name" get it before their text (style.css). */
+export function iconMask(name: Icon) {
+  const d = ICONS[name].flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('');
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><path d='${d}'/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }

@@ -18,7 +18,7 @@ export class LeaderboardScene extends Phaser.Scene {
     this.add.text(width / 2, 55, 'RANKING', textStyle(44, COLORS.accent)).setOrigin(0.5);
     this.add.text(width / 2, 108, 'En honor al tacle del 14/6/2018 en el Campus Miguelete', textStyle(14)).setOrigin(0.5);
     const back = () => this.scene.start('menu');
-    textButton(this, width / 2, height - 60, 'VOLVER', back, 24);
+    textButton(this, width / 2, height - 60, 'VOLVER', back, 24, 'back');
     this.input.keyboard!.on('keydown-ESC', back);
     this.input.keyboard!.on('keydown-ENTER', back);
 

@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { iconTexture, type Icon } from './icons';
 
 export const FONT = '"Press Start 2P", monospace';
 export const COLORS = { fg: '#f4ecd8', accent: '#e8a33d', danger: '#f25c54', panel: 0x1b1b24 };
@@ -35,12 +36,27 @@ export function wholeArt(scene: Phaser.Scene, key: string, gray = false) {
 export const loadHecho = (scene: Phaser.Scene) => scene.load.image('hecho', 'assets/hecho.webp');
 export const hechoKey = (scene: Phaser.Scene) => (scene.textures.exists('hecho') ? 'hecho' : 'menu');
 
-/** Clickable text that also highlights on hover. */
-export function textButton(scene: Phaser.Scene, x: number, y: number, label: string, onClick: () => void, size = 24) {
+/**
+ * Clickable text that also highlights on hover, with its pixel icon on the left (every button has one,
+ * CONTRIBUTING.md). Leave `icon` out only when the button goes into a container: the icon is a separate image.
+ */
+export function textButton(scene: Phaser.Scene, x: number, y: number, label: string, onClick: () => void, size = 24, icon?: Icon) {
   const t = scene.add.text(x, y, label, textStyle(size)).setOrigin(0.5).setInteractive({ useHandCursor: true });
-  t.on('pointerover', () => t.setColor(COLORS.accent));
-  t.on('pointerout', () => t.setColor(COLORS.fg));
-  t.on('pointerdown', onClick);
+  const s = size / 28;
+  const img = icon && scene.add.image(0, y, iconTexture(scene, icon)).setScale(s).setInteractive({ useHandCursor: true });
+  if (img) {
+    t.setX(x + 22 * s); // the pair (icon + text) stays centred on x
+    img.setX(t.x - t.width / 2 - 26 * s);
+    t.once('destroy', () => img.destroy());
+  }
+  const paint = (c: string) => {
+    t.setColor(c);
+    img?.setTint(Phaser.Display.Color.HexStringToColor(c).color);
+  };
+  paint(COLORS.fg);
+  for (const o of img ? [t, img] : [t]) {
+    o.on('pointerover', () => paint(COLORS.accent)).on('pointerout', () => paint(COLORS.fg)).on('pointerdown', onClick);
+  }
   return t;
 }
 
