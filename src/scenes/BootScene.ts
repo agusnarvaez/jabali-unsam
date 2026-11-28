@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { CAMPUS } from '../story';
 import { buildPuppet, posePuppet, RIGS, shade, type Puppet } from './puppet';
 import { isMuted, textStyle } from './ui';
 
@@ -10,6 +11,7 @@ const IMAGES = [
   'fondo-vias', 'fondo-rectorado', 'fondo-esculturas', 'fondo-3ia', 'fondo-aulario', 'fondo-its', 'fondo-tda', 'fondo-sociales', 'tren-mitre', 'tecnotren', 'tornabus', 'menu', 'guardia-dive', 'guardia-land',
   'jabali-1', // the menu cursor
   ...POSES, 'powerup-mate', 'powerup-credencial',
+  ...CAMPUS.flatMap((z) => z.props ?? []).map((p) => p.key), // sculptures cut out of their zone's background
 ];
 // Puppet pieces, <character>-<view>-<n> (scripts/import-art.mjs cuts them, RIGS in puppet.ts puts them together).
 const PIECES: Record<string, number> = { 'guardia-lado': 6, 'guardia-frente': 6, 'guardia-espaldas': 6, 'jabali-lado': 7, 'jabali-frente': 4, 'jabali-patas': 4, 'jabali-espaldas': 5, 'rata-lado': 5, 'rata-frente': 4, 'rata-espaldas': 4,
