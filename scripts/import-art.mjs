@@ -96,3 +96,68 @@ if (existsSync('art/menu.png')) await sharp('art/menu.png').resize({ height: 900
 // Until there is an art/polaroid-N.png, that polaroid shows as not developed yet.
 for (const f of readdirSync('art').filter((f) => /^polaroid-\d+\.png$/.test(f)))
   await sharp(`art/${f}`).resize(480, 480, { fit: 'cover' }).webp({ quality: 80 }).toFile(`${out}/${f.replace('.png', '.webp')}`);
+
+// Sculptures of the Parque de Esculturas, cut out of its background so whoever walks behind one is hidden by it
+// (GameScene draws them over the background, sorted by depth like the characters; ESCULTURAS_PROPS in story.ts places
+// them, with the same boxes). In its box (cells, on the board crop), a sculpture is what is not grass or path by colour
+// (dropping specks), plus everything not grass in its plinth (`base`, a rect in cells: plinths are the colour of the path).
+const SCULPTURES = {
+  'escultura-totem': { box: [8.75, 0.1, 10.75, 5.2], base: [8.85, 4.2, 1.8, 0.95] },
+  'escultura-cortina': { box: [12.3, 0.6, 14.9, 4.75], base: [12.4, 3.4, 2.5, 1.3] },
+  'escultura-disco': { box: [2.0, 4.05, 4.95, 7.55], base: [2.2, 6.3, 2.7, 1.2] },
+  'escultura-rulos': { box: [0.95, 7.3, 4.25, 10.65], base: [1.8, 9.65, 1.0, 0.95] },
+  'escultura-anillo': { box: [11.55, 6.15, 14.75, 10.15], base: [11.7, 8.6, 3.0, 1.5] },
+  'escultura-u': { box: [6.55, 4.9, 7.5, 5.95] }, 'escultura-n': { box: [8.1, 5.6, 9.15, 6.6] },
+  'escultura-s': { box: [5.75, 6.65, 6.75, 7.65] }, 'escultura-a': { box: [7.4, 7.05, 8.45, 8.05] },
+  'escultura-m': { box: [8.5, 7.55, 9.9, 8.55] },
+};
+if (existsSync('art/fondo-esculturas.png')) {
+  const { data, info } = await sharp('art/fondo-esculturas.png').resize(1125, 900, { fit: 'cover' }).removeAlpha().raw()
+    .toBuffer({ resolveWithObject: true });
+  const C = 75, hsv = (i) => {
+    const [r, g, b] = [data[i * 3], data[i * 3 + 1], data[i * 3 + 2]], mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    const h = !d ? 0 : mx === r ? 60 * (((g - b) / d + 6) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    return [h, mx ? d / mx : 0, mx / 255];
+  };
+  const grass = ([h, s]) => h >= 35 && h <= 62 && s > 0.5; // lit or in shade, and the fallen leaves on it
+  const path = ([h, s, v]) => h >= 20 && h < 38 && s > 0.35 && s < 0.7 && v > 0.62;
+  for (const [key, { box, base }] of Object.entries(SCULPTURES)) {
+    const [L, T] = [Math.round(box[0] * C), Math.round(box[1] * C)], W = Math.round(box[2] * C) - L, H = Math.round(box[3] * C) - T;
+    const keep = new Uint8Array(W * H), at = (x, y) => (T + y) * info.width + L + x;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) keep[y * W + x] = +!(grass(hsv(at(x, y))) || path(hsv(at(x, y))));
+    // Specks (leaves, flowers, tufts) are small blobs: keep only blobs of at least 1/8 of the biggest one. Then the
+    // other way round: small holes (shiny spots the colour of grass) are filled, big ones (grass seen through) stay.
+    const blobs = (on) => {
+      const label = new Int32Array(W * H).fill(-1), sizes = [], edge = [];
+      for (let p0 = 0; p0 < W * H; p0++) {
+        if (!on(p0) || label[p0] !== -1) continue;
+        const stack = [p0], id = sizes.length;
+        label[p0] = id;
+        sizes.push(0);
+        edge.push(false);
+        while (stack.length) {
+          const p = stack.pop(), x = p % W, y = (p / W) | 0;
+          sizes[id]++;
+          if (!x || !y || x === W - 1 || y === H - 1) edge[id] = true;
+          for (const q of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W])
+            if (q >= 0 && q < W * H && on(q) && label[q] === -1) { label[q] = id; stack.push(q); }
+        }
+      }
+      return { label, sizes, edge };
+    };
+    const solid = blobs((p) => keep[p]), big = Math.max(...solid.sizes) / 8;
+    for (let p = 0; p < W * H; p++) keep[p] = +(keep[p] && solid.sizes[solid.label[p]] >= big);
+    const holes = blobs((p) => !keep[p]);
+    for (let p = 0; p < W * H; p++) if (!keep[p] && !holes.edge[holes.label[p]] && holes.sizes[holes.label[p]] < 250) keep[p] = 1;
+    const px = Buffer.alloc(W * H * 4);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const p = y * W + x, cx = (L + x) / C, cy = (T + y) / C;
+        const inBase = base && cx >= base[0] && cx < base[0] + base[2] && cy >= base[1] && cy < base[1] + base[3] && !grass(hsv(at(x, y)));
+        if (!inBase && !keep[p]) continue;
+        data.copy(px, p * 4, at(x, y) * 3, at(x, y) * 3 + 3);
+        px[p * 4 + 3] = 255;
+      }
+    await webp(sharp(px, { raw: { width: W, height: H, channels: 4 } })).toFile(`${out}/${key}.webp`);
+  }
+}

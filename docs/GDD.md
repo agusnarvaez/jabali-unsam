@@ -53,7 +53,7 @@ Hecho (v0.2):
 - Zonas del campus con tarjeta de historia al empezar cada nivel y tinte propio del fondo (`src/story.ts`).
 - Los jabalíes huyen del guardia (70 % de las veces, a 3 celdas o menos). Las ratas no.
 - Combo: atrapar dentro de los 3 s del anterior multiplica los puntos (x2, x3, x4).
-- Power-ups cada 20 s, duran 10 s: mate (+15 s) y credencial (+1 trampa en el nivel, hasta 5).
+- Power-ups cada 20 s, duran 10 s: mate (+15 s) y credencial (te devuelve una trampa ya usada: hay 3 por nivel y la que atrapa algo no vuelve).
 - Pausa con botón (para celular), menú de pausa con sonido y salir; partículas al atrapar.
 - Menú con la ilustración entera, INICIAR SESIÓN siempre a la vista y CONFIGURACIÓN: sonido, música y efectos por
   separado, pantalla completa y controles táctiles (se recuerdan en el navegador).

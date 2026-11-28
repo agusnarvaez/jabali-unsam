@@ -51,7 +51,6 @@ export const COMBO_MAX = 4; // points per catch = CATCH_POINTS × combo
 export const POWERUP_EVERY = 20; // a power-up appears every 20 s if none is on the board
 export const POWERUP_TTL = 10; // and lasts 10 s
 export const MATE_SECONDS = 15; // mate: +15 s on the clock
-export const MAX_TRAPS = 5; // credencial: +1 trap for this level, up to 5
 // Firestore plausibility cap (mirrored in firestore.rules): score < SCORE_CAP_FACTOR × L × (L + 1).
 export const SCORE_CAP_FACTOR = 14 * COMBO_MAX;
 

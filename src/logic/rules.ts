@@ -1,13 +1,13 @@
 import {
   CATCH_BONUS_SECONDS, CATCH_DISTANCE, CATCH_POINTS, CHARGE_RADIUS, CHARGE_SPEED, CHARGE_TIME, CHARGE_WINDUP, CLOCK_START,
   COMBO_MAX, COMBO_WINDOW, CROUCH_TIME, DIVE_SPEED, DIVE_TIME, LAND_TIME, TACKLE_DISTANCE, FLEE_BOOST, FLEE_RADIUS, GUARD_ACCEL, GUARD_FRICTION, GUARD_SPEED, KNOCKBACK, LIVES, MATE_SECONDS,
-  MAX_TRAPS, POWERUP_EVERY, POWERUP_TTL, RAT_DASH_EVERY, RAT_DASH_SPEED, RAT_DASH_TIME, RAT_SPEED, SPAWN_MIN_DISTANCE,
+  POWERUP_EVERY, POWERUP_TTL, RAT_DASH_EVERY, RAT_DASH_SPEED, RAT_DASH_TIME, RAT_SPEED, SPAWN_MIN_DISTANCE,
   STUN_TIME, TIRED_TIME, TRAP_DISTANCE, TRAPS, TURN_RATE, jabaliSpeed, VEHICLES, VEHICLE_HALF_WIDTH, RUN_OVER_STUN, SCARE_DISTANCE,
   BODY_RADIUS, COLS, ROWS,
 } from '../config';
 import { zoneFor, type Lane } from '../story';
 import {
-  BOUNDS, OPPOSITE, clearance, dist, edgeSpot, len, norm, pushOut, randomPoint, type Obstacle, type Side, type Vec,
+  BOUNDS, OPPOSITE, clearance, dist, edgeSpot, len, norm, onMainGround, pushOut, randomPoint, type Obstacle, type Side, type Vec,
 } from './board';
 import { pick, type Rng } from './rng';
 
@@ -27,7 +27,8 @@ export interface Guard extends Body { face: Vec; side: 1 | -1; stun: number; div
 export interface Enemy extends Body {
   id: number; kind: EnemyKind; heading: Vec; mode: EnemyMode; timer: number; caught: boolean; pace: number; gait: number;
 }
-export interface Trap extends Vec { id: number; placed: boolean }
+/** used: it already caught something and is spent for this level (a credencial re-arms it). */
+export interface Trap extends Vec { id: number; placed: boolean; used: boolean }
 /** A train or the Tornabús crossing its lane; `warn` > 0 while the warning shows and it has not entered yet. */
 /** The train, the Tornabús or a march. `vertical`: it goes up or down a street instead of across. */
 export interface Vehicle extends Vec { kind: Lane['kind']; variant: number; dir: 1 | -1; warn: number; length: number; vertical: boolean }
@@ -83,10 +84,10 @@ export function newGame(rng: Rng): GameState {
   return s;
 }
 
-/** A free spot (not in an obstacle) at least `min` cells from the guard. */
+/** A free spot (not in an obstacle, nor in a nook nobody can walk into) at least `min` cells from the guard. */
 const pointAwayFromGuard = (s: GameState, rng: Rng, min: number) => {
   let p = randomPoint(rng);
-  while (dist(p, s.guard) < min || clearance(p, s.obstacles) < 0.2) p = randomPoint(rng);
+  while (dist(p, s.guard) < min || clearance(p, s.obstacles) < 0.2 || !onMainGround(p, s.obstacles)) p = randomPoint(rng);
   return p;
 };
 
@@ -95,18 +96,37 @@ export const makeEnemy = (id: number, kind: EnemyKind, at: Vec, pace = 1): Enemy
 
 const between = (rng: Rng, [a, b]: readonly [number, number]) => a + rng() * (b - a);
 
-/** Which edge leads to the next zone: toward its spot on the campus map, or the next best edge that is open. */
+/**
+ * Which edge leads to the next zone: the zone's own exit if it has one (where its path leaves), else toward the next
+ * zone's spot on the campus map, or the next best edge that is open.
+ */
 function exitSide(s: GameState): Side {
-  const here = zoneFor(s.level).map, next = zoneFor(s.level + 1).map;
+  const zone = zoneFor(s.level);
+  if (zone.exit) return zone.exit.side;
+  const here = zone.map, next = zoneFor(s.level + 1).map;
   const dx = next.x - here.x, dy = next.y - here.y;
   const h: Side = dx >= 0 ? 'right' : 'left', v: Side = dy >= 0 ? 'down' : 'up';
   const order = Math.abs(dx) >= Math.abs(dy) ? [h, v, OPPOSITE[v], OPPOSITE[h]] : [v, h, OPPOSITE[h], OPPOSITE[v]];
   return order.find((side) => edgeSpot(side, s.obstacles)) ?? h;
 }
 
-/** Sets up zone `s.level`. `entry`: the edge the guard walks in from (none at the start of a game). */
-function startLevel(s: GameState, rng: Rng, entry?: Side) {
+/**
+ * Where the guard comes into or leaves the current zone, for the edge `side`: on the zone's path if its entry or exit
+ * is on that edge, else the free spot nearest the middle of the edge.
+ */
+export function doorSpot(s: GameState, side: Side): Vec | null {
+  const { entry, exit } = zoneFor(s.level);
+  const door = [exit, entry].find((d) => d?.side === side);
+  return edgeSpot(side, s.obstacles, door?.at);
+}
+
+/**
+ * Sets up zone `s.level`. `from`: the edge the guard walks in from, opposite the one he left by (none at the start of
+ * a game); the zone's own entry, if it has one, wins.
+ */
+function startLevel(s: GameState, rng: Rng, from?: Side) {
   const zone = zoneFor(s.level);
+  const entry = from && (zone.entry?.side ?? from);
   s.obstacles = zone.obstacles;
   s.lanes = zone.lanes ?? [];
   s.vehicle = null;
@@ -114,21 +134,21 @@ function startLevel(s: GameState, rng: Rng, entry?: Side) {
   s.cleared = false;
   s.exit = exitSide(s);
   const g = s.guard;
-  const door = entry && edgeSpot(entry, s.obstacles);
+  const door = entry && doorSpot(s, entry);
   if (door) {
     const inward = { left: { x: 1, y: 0 }, right: { x: -1, y: 0 }, up: { x: 0, y: 1 }, down: { x: 0, y: -1 } }[entry!];
     Object.assign(g, { x: door.x + inward.x * 0.5, y: door.y + inward.y * 0.5, vx: 0, vy: 0, face: inward });
     if (inward.x) g.side = inward.x > 0 ? 1 : -1;
   }
   // Otherwise he keeps his spot; if the zone has something there he is nudged out,
-  // and if that wedges him between two things, he is moved to a free spot.
+  // and if that wedges him between two things or in a walled-off nook, he is moved to a free spot.
   for (let i = 0; i < 3; i++) for (const o of s.obstacles) pushOut(g, o, false);
-  if (clearance(g, s.obstacles) < 0) Object.assign(g, pointAwayFromGuard(s, rng, 0));
+  if (clearance(g, s.obstacles) < 0 || !onMainGround(g, s.obstacles)) Object.assign(g, pointAwayFromGuard(s, rng, 0));
   s.clock = CLOCK_START;
   s.combo = 0;
   s.powerUp = null;
   s.nextPowerUp = POWERUP_EVERY;
-  s.traps = Array.from({ length: TRAPS }, (_, id) => ({ id, x: 0, y: 0, placed: false }));
+  s.traps = Array.from({ length: TRAPS }, (_, id) => ({ id, x: 0, y: 0, placed: false, used: false }));
   const kinds: EnemyKind[] = [
     ...Array<EnemyKind>(s.level).fill('jabali'),
     ...Array<EnemyKind>(Math.floor(s.level / 3)).fill('rata'),
@@ -357,7 +377,7 @@ function resolveContacts(s: GameState): GameEvent[] {
     if (e.caught) continue;
     const trap = s.traps.find((t) => t.placed && dist(t, e) < TRAP_DISTANCE);
     if (trap) {
-      trap.placed = false; // a used trap goes back to stock
+      Object.assign(trap, { placed: false, used: true }); // spent: it doesn't come back this level
       events.push(catchEnemy(s, e, 'trap'));
     } else if (g.dive > 0 && dist(g, e) < TACKLE_DISTANCE) {
       events.push(catchEnemy(s, e, 'tackle'));
@@ -394,7 +414,7 @@ function stepPowerUp(s: GameState, dt: number, rng: Rng): GameEvent[] {
   if (p && dist(p, s.guard) < CATCH_DISTANCE) {
     s.powerUp = null;
     if (p.kind === 'mate') s.clock = Math.min(CLOCK_START, s.clock + MATE_SECONDS);
-    else if (s.traps.length < MAX_TRAPS) s.traps.push({ id: s.traps.length, x: 0, y: 0, placed: false });
+    else { const spent = s.traps.find((t) => t.used); if (spent) spent.used = false; } // credencial: re-arms a spent trap
     return [{ type: 'powerUpTaken', kind: p.kind }];
   }
   if (p && (p.ttl -= dt) <= 0) {
@@ -409,12 +429,12 @@ function stepPowerUp(s: GameState, dt: number, rng: Rng): GameEvent[] {
   return [];
 }
 
-export const trapsLeft = (s: GameState) => s.traps.filter((t) => !t.placed).length;
+export const trapsLeft = (s: GameState) => s.traps.filter((t) => !t.placed && !t.used).length;
 
 /** Crouches and drops a cage just in front of the guard. */
 export function dropTrap(s: GameState): GameEvent[] {
   const g = s.guard;
-  const trap = s.traps.find((t) => !t.placed);
+  const trap = s.traps.find((t) => !t.placed && !t.used);
   if (s.over || busy(g) || !trap) return [];
   const at = {
     x: Math.min(BOUNDS.maxX, Math.max(BOUNDS.minX, g.x + g.side * 0.9)),
