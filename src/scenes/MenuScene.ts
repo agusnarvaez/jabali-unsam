@@ -8,6 +8,7 @@ import {
   COLORS, effectsOn, fit, FONT, isMuted, musicOn, soundButton, textStyle, toggleEffects, toggleMusic, toggleMute, toggleTouch, touchOn,
   wholeArt,
 } from './ui';
+import { iconTexture, type Icon } from './icons';
 
 const STORY = 'Junio de 2018. Un jabalí se metió en el\nCampus Miguelete. Sos de seguridad:\nencerralo sin lastimarlo.';
 // Keys drawn as keycaps (CÓMO JUGAR): labels, then what they do. 'o' is a plain "or" between two sets.
@@ -30,8 +31,8 @@ const TIPS = [
 ].join('\n');
 
 interface Item {
-  icon: () => string; label: () => string; action: () => void;
-  text?: Phaser.GameObjects.Text; iconText?: Phaser.GameObjects.Text;
+  icon: () => Icon; label: () => string; action: () => void;
+  text?: Phaser.GameObjects.Text; iconImg?: Phaser.GameObjects.Image;
 }
 const yesNo = (on: boolean) => (on ? 'SÍ' : 'NO');
 
@@ -59,11 +60,11 @@ export class MenuScene extends Phaser.Scene {
     this.box = this.add.rectangle(width / 2, 0, 0, 0, 0x000000, 0.55).setStrokeStyle(3, 0xe8a33d, 0.6);
 
     this.mainItems = [
-      { icon: () => '🎮', label: () => 'JUGAR', action: () => this.scene.start('game') },
-      { icon: () => '📖', label: () => 'CÓMO JUGAR', action: () => this.toggleHelp() },
-      ...(firebaseEnabled ? [{ icon: () => '🏆', label: () => 'RANKING', action: () => this.scene.start('leaderboard') }] : []),
+      { icon: () => 'play', label: () => 'JUGAR', action: () => this.scene.start('game') },
+      { icon: () => 'help', label: () => 'CÓMO JUGAR', action: () => this.toggleHelp() },
+      ...(firebaseEnabled ? [{ icon: (): Icon => 'trophy', label: () => 'RANKING', action: () => this.scene.start('leaderboard') }] : []),
       {
-        icon: () => (this.player?.nickname ? '🚪' : '👤'),
+        icon: () => (this.player?.nickname ? 'logout' : 'user'),
         label: () => (this.player?.nickname ? `SALIR (${this.player.nickname})` : 'INICIAR SESIÓN'),
         action: () => {
           if (!firebaseEnabled) this.toast('Iniciar sesión no está disponible en esta versión');
@@ -71,20 +72,20 @@ export class MenuScene extends Phaser.Scene {
           else void openAuth(); // also asks for the nickname if the account has none yet
         },
       },
-      { icon: () => '⚙️', label: () => 'CONFIGURACIÓN', action: () => this.showItems(this.configItems) },
+      { icon: () => 'gear', label: () => 'CONFIGURACIÓN', action: () => this.showItems(this.configItems) },
       // Asks for code or art (a GitHub invitation), not money: the name and the icon say so.
-      ...(firebaseEnabled ? [{ icon: () => '🛠️', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void openContribute() }] : []),
+      ...(firebaseEnabled ? [{ icon: (): Icon => 'pencil', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void openContribute() }] : []),
     ];
     this.configItems = [
-      { icon: () => (isMuted() ? '🔇' : '🔊'), label: () => `SONIDO: ${yesNo(!isMuted())}`, action: () => toggleMute(this) },
-      { icon: () => '🎵', label: () => `MÚSICA: ${yesNo(musicOn())}`, action: () => toggleMusic(this) },
-      { icon: () => '💥', label: () => `EFECTOS: ${yesNo(effectsOn())}`, action: () => toggleEffects() },
+      { icon: () => (isMuted() ? 'soundOff' : 'soundOn'), label: () => `SONIDO: ${yesNo(!isMuted())}`, action: () => toggleMute(this) },
+      { icon: () => 'music', label: () => `MÚSICA: ${yesNo(musicOn())}`, action: () => toggleMusic(this) },
+      { icon: () => 'burst', label: () => `EFECTOS: ${yesNo(effectsOn())}`, action: () => toggleEffects() },
       {
-        icon: () => '🖥️', label: () => `PANTALLA COMPLETA: ${yesNo(Boolean(document.fullscreenElement))}`,
+        icon: () => 'fullscreen', label: () => `PANTALLA COMPLETA: ${yesNo(Boolean(document.fullscreenElement))}`,
         action: () => this.toggleFullscreen(),
       },
-      { icon: () => '🕹️', label: () => `CONTROLES TÁCTILES: ${yesNo(touchOn())}`, action: () => toggleTouch(this) },
-      { icon: () => '↩️', label: () => 'VOLVER', action: () => this.backToMain() },
+      { icon: () => 'dpad', label: () => `CONTROLES TÁCTILES: ${yesNo(touchOn())}`, action: () => toggleTouch(this) },
+      { icon: () => 'back', label: () => 'VOLVER', action: () => this.backToMain() },
     ];
 
     this.cursor = fit(this.add.image(0, 0, 'jabali-1'), 70, 70).setDepth(1);
@@ -127,13 +128,13 @@ export class MenuScene extends Phaser.Scene {
 
   /** Swaps the list on screen (main menu or CONFIGURACIÓN), keeping the same cursor and controls. */
   private showItems(items: Item[], selected = 0) {
-    this.items.forEach((it) => { it.text?.destroy(); it.iconText?.destroy(); });
+    this.items.forEach((it) => { it.text?.destroy(); it.iconImg?.destroy(); });
     this.items = items;
     items.forEach((item, i) => {
       const y = this.top + i * 50;
       item.text = this.add.text(0, y, item.label(), textStyle(24)).setOrigin(0, 0.5);
-      item.iconText = this.add.text(0, y, item.icon(), { fontSize: '30px' }).setOrigin(0.5);
-      for (const t of [item.text, item.iconText]) t.setInteractive({ useHandCursor: true })
+      item.iconImg = this.add.image(0, y, iconTexture(this, item.icon()));
+      for (const t of [item.text, item.iconImg]) t.setInteractive({ useHandCursor: true })
         .on('pointerover', () => this.select(i))
         .on('pointerdown', () => this.activate(i));
     });
@@ -148,10 +149,10 @@ export class MenuScene extends Phaser.Scene {
 
   /** Labels in a left-aligned column, icons in a column on their left, the cursor further left. */
   private refreshLabels() {
-    this.items.forEach((it) => { it.text?.setText(it.label()); it.iconText?.setText(it.icon()); });
+    this.items.forEach((it) => { it.text?.setText(it.label()); it.iconImg?.setTexture(iconTexture(this, it.icon())); });
     const widest = Math.max(...this.items.map((it) => it.text!.width));
     const left = this.scale.width / 2 - widest / 2 + 25;
-    this.items.forEach((it) => { it.text!.setX(left); it.iconText!.setX(left - 30); });
+    this.items.forEach((it) => { it.text!.setX(left); it.iconImg!.setX(left - 30); });
     this.box.setSize(widest + 210, this.box.height).setOrigin(0.5).setX(this.scale.width / 2 - 20);
     this.select(this.selected);
   }
@@ -159,7 +160,11 @@ export class MenuScene extends Phaser.Scene {
   private select(i: number) {
     if (this.help) return;
     this.selected = Phaser.Math.Wrap(i, 0, this.items.length);
-    this.items.forEach((it, j) => it.text?.setColor(j === this.selected ? COLORS.accent : COLORS.fg));
+    this.items.forEach((it, j) => {
+      const on = j === this.selected;
+      it.text?.setColor(on ? COLORS.accent : COLORS.fg);
+      it.iconImg?.setTint(Phaser.Display.Color.HexStringToColor(on ? COLORS.accent : COLORS.fg).color);
+    });
     const t = this.items[this.selected].text!;
     this.cursor.setPosition(t.x - 95, t.y);
   }
