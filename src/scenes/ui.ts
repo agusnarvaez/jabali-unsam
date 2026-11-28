@@ -38,7 +38,7 @@ export const hechoKey = (scene: Phaser.Scene) => (scene.textures.exists('hecho')
 
 /**
  * Clickable text that also highlights on hover, with its pixel icon on the left (every button has one,
- * CONTRIBUTING.md). Leave `icon` out only when the button goes into a container: the icon is a separate image.
+ * CONTRIBUTING.md). The icon is a separate image, kept as the text's 'icon' data: inside a container, add both.
  */
 export function textButton(scene: Phaser.Scene, x: number, y: number, label: string, onClick: () => void, size = 24, icon?: Icon) {
   const t = scene.add.text(x, y, label, textStyle(size)).setOrigin(0.5).setInteractive({ useHandCursor: true });
@@ -47,7 +47,7 @@ export function textButton(scene: Phaser.Scene, x: number, y: number, label: str
   if (img) {
     t.setX(x + 22 * s); // the pair (icon + text) stays centred on x
     img.setX(t.x - t.width / 2 - 26 * s);
-    t.once('destroy', () => img.destroy());
+    t.setData('icon', img).once('destroy', () => img.destroy());
   }
   const paint = (c: string) => {
     t.setColor(c);
@@ -120,11 +120,11 @@ export function toggleTouch(scene: Phaser.Scene) {
 
 /** Speaker button (always on screen): one tap turns music and sounds off or on, and it is remembered. */
 export function soundButton(scene: Phaser.Scene, x: number, y: number, depth = 0) {
-  const icon = () => (muted ? '🔇' : '🔊');
+  const icon = () => iconTexture(scene, muted ? 'soundOff' : 'soundOn');
   scene.add.circle(x, y, 26, 0x000000, 0.6).setStrokeStyle(2, 0xe8a33d).setDepth(depth); // readable on any background
-  const b = scene.add.text(x, y, icon(), { fontSize: '28px' }).setOrigin(0.5).setDepth(depth)
+  const b = scene.add.image(x, y, icon()).setScale(0.85).setTint(0xf4ecd8).setDepth(depth)
     .setInteractive({ useHandCursor: true }).on('pointerdown', () => toggleMute(scene));
-  const sync = () => b.setText(icon());
+  const sync = () => b.setTexture(icon());
   scene.game.events.on('mute', sync);
   scene.events.once('shutdown', () => scene.game.events.off('mute', sync));
   return b;
