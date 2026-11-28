@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, MAX_TRAPS, ROWS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
+import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, ROWS, TRAPS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
 import type { Side, Vec } from '../logic/board';
 import { stride } from '../logic/gait';
 import { doorSpot, dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState, type Vehicle } from '../logic/rules';
@@ -44,6 +44,12 @@ const CROWD: [along: number, across: number, face: number, item?: 0 | 1 | 2][] =
   [-0.9, -0.5, 1, 1], [-0.9, 0.5, 2, 0],
 ];
 const COATS = [0xffffff, 0xf2e2d2, 0xe6d6c6, 0xfff2e6, 0xd8ccc0];
+// How big each whole-body drawing is (its longest side, in cells), so the guard keeps the size of his walking puppet:
+// the drawings come with very different framing (a lying body plus the fallen cap, a dive seen head-on...).
+const POSE_SIZE: Record<string, number> = {
+  'guardia-dive': 1.55, 'guardia-land': 1.75, 'guardia-dive-frente': 1.1, 'guardia-land-frente': 1.4,
+  'guardia-dive-espaldas': 1.4, 'guardia-land-espaldas': 1.2, 'guardia-golpe-vuela': 1.4, 'guardia-golpe-tirado': 1.75,
+};
 const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
 const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
 
@@ -94,20 +100,25 @@ export class GameScene extends Phaser.Scene {
       .fillStyle(0xe8a33d).lineStyle(5, 0x000000)
       .fillPoints(ARROW, true).strokePoints(ARROW, true);
     this.buildMinimap();
-    this.trapSprites = Array.from({ length: MAX_TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
+    this.trapSprites = Array.from({ length: TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
     this.guard = this.makeActor('guardia');
     this.guard.pop = 1;
 
     // HUD (row 0)
     const y = CELL / 2;
     this.hearts = Array.from({ length: LIVES }, (_, i) => fit(this.add.image(32 + i * 46, y, 'corazonLleno'), 40, 46).setDepth(1001));
-    this.stock = Array.from({ length: MAX_TRAPS }, (_, i) => fit(this.add.image(180 + i * 40, y, 'trampa'), 36, 44).setDepth(1001));
+    this.stock = Array.from({ length: TRAPS }, (_, i) => fit(this.add.image(180 + i * 40, y, 'trampa'), 36, 44).setDepth(1001));
     this.hud = {
-      clock: this.add.text(380, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(1001),
+      clock: this.add.text(392, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(1001),
       score: this.add.text(520, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(1001),
       combo: this.add.text(700, y, '', textStyle(18, COLORS.danger)).setOrigin(0, 0.5).setDepth(1001),
       level: this.add.text(width - 136, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
     };
+    // Clock dial, drawn so it sits level with the digits (the ⏱ emoji didn't).
+    this.add.circle(374, y, 11, 0xf4ecd8).setStrokeStyle(3, 0x000000).setDepth(1001);
+    this.add.rectangle(374, y - 3, 2, 8, 0x000000).setDepth(1001);
+    this.add.rectangle(377, y, 7, 2, 0x000000).setDepth(1001);
+    this.add.rectangle(374, y - 14, 6, 4, 0x000000).setDepth(1001);
     soundButton(this, width - 96, y, 1001);
     // Pause: a round button like the speaker, with the usual two bars (it was a bare "II" nobody understood).
     const pause = width - 36;
@@ -220,7 +231,8 @@ export class GameScene extends Phaser.Scene {
 
   private handle(events: GameEvent[]) {
     for (const ev of events) {
-      if (ev.type === 'catch') this.onCatch(ev.enemy.id, ev.points, ev.combo);
+      if (ev.type === 'catch') this.onCatch(ev.enemy.id, ev.points, ev.combo, ev.by);
+      if (ev.type === 'trapPlaced') this.time.delayedCall(0, () => this.popTrap(ev.trap.id)); // after syncWorld shows it
       if (ev.type === 'trapPlaced') sfx(this, 'grito', { volume: 0.2, rate: 1.8 });
       if (ev.type === 'dive') sfx(this, 'grito', { volume: 0.15, rate: 2.2 });
       if (ev.type === 'landed') for (let i = 0; i < 6; i++) this.dust(this.guard.sprite.x + (i - 3) * 8, this.guard.sprite.y);
@@ -230,7 +242,7 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(200, 0.012);
         sfx(this, 'grito', { volume: 0.5, rate: 0.7 });
       }
-      if (ev.type === 'powerUpTaken') this.floatText(this.guard.sprite.x, this.guard.sprite.y - 60, ev.kind === 'mate' ? '+15 s' : '+1 TRAMPA', COLORS.accent);
+      if (ev.type === 'powerUpTaken') this.floatText(this.guard.sprite.x, this.guard.sprite.y - 60, ev.kind === 'mate' ? '+15 s' : 'TRAMPA DE VUELTA', COLORS.accent);
       if (ev.type === 'levelUp') this.onLevelUp();
       if (ev.type === 'zoneCleared') this.onCleared(ev.side);
       if (ev.type === 'vehicleWarn') {
@@ -253,15 +265,54 @@ export class GameScene extends Phaser.Scene {
     this.updateHud();
   }
 
-  private onCatch(id: number, points: number, combo: number) {
+  /**
+   * Caught. By a trap: the cage slams down on it, rattles while it struggles. By a tackle: a cartoon scuffle cloud with
+   * stars, it pops up dazed. Either way it then flies up into the score.
+   */
+  private onCatch(id: number, points: number, combo: number, by: 'tackle' | 'trap') {
     const a = this.actors.get(id);
     if (!a) return;
     this.actors.delete(id);
     a.shadow.destroy();
     sfx(this, 'grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15 });
-    this.burst(a.sprite.x, a.sprite.y);
-    this.floatText(a.sprite.x, a.sprite.y - 30, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
-    this.tweens.add({ targets: a.sprite, scale: 0, angle: 360, duration: 300, ease: 'Back.easeIn', onComplete: () => a.sprite.destroy() });
+    const s = a.sprite, x = s.x, y = s.y, caught: Phaser.GameObjects.GameObject[] = [s];
+    this.floatText(x, y - 60, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
+    if (by === 'trap') {
+      const cage = fit(this.add.image(x, y - CELL * 1.4, 'trampa'), CELL * 1.1, CELL * 1.1).setOrigin(0.5, 0.85).setDepth(s.depth + 1);
+      caught.push(cage);
+      this.tweens.add({ targets: cage, y, duration: 260, ease: 'Bounce.easeOut', onComplete: () => this.dust(x, y) });
+      this.tweens.add({ targets: s, scaleY: s.scaleY * 0.8, duration: 110, yoyo: true, delay: 220 });
+      this.tweens.add({ targets: caught, angle: { from: -7, to: 7 }, duration: 70, yoyo: true, repeat: 4, delay: 300 });
+    } else {
+      for (let i = 0; i < 8; i++) { // the scuffle: a puff of dust balls and spinning stars
+        const ang = (i / 8) * Math.PI * 2;
+        const puff = this.add.circle(x + Math.cos(ang) * 18, y - 20 + Math.sin(ang) * 12, 14, 0xe8dcc0).setStrokeStyle(3, 0x000000).setDepth(s.depth + 1);
+        this.tweens.add({ targets: puff, x: puff.x + Math.cos(ang) * 30, y: puff.y + Math.sin(ang) * 20, scale: 0.2, alpha: 0, duration: 450, ease: 'Quad.easeOut', onComplete: () => puff.destroy() });
+      }
+      for (let i = 0; i < 3; i++) {
+        const star = this.add.star(x, y - 70, 5, 5, 11, 0xffe066).setStrokeStyle(2, 0x000000).setDepth(1500);
+        this.tweens.add({ targets: star, x: x + Math.cos((i / 3) * Math.PI * 2) * 26, angle: 360, duration: 500, repeat: 1, onComplete: () => star.destroy() });
+      }
+      this.tweens.add({ targets: s, y: y - 30, scaleY: s.scaleY * 1.15, duration: 180, yoyo: true, ease: 'Quad.easeOut' });
+    }
+    // Then off to the score, in an arc, shrinking; the score bumps when it lands.
+    const to = this.hud.score, wait = by === 'trap' ? 700 : 420;
+    this.tweens.add({ targets: caught, x: to.x + 40, duration: 520, delay: wait, ease: 'Sine.easeIn' });
+    this.tweens.add({
+      targets: caught, y: to.y, scaleX: '*=0.15', scaleY: '*=0.15', alpha: 0.6, duration: 520, delay: wait, ease: 'Back.easeIn',
+      onComplete: () => {
+        caught.forEach((o) => o.destroy());
+        this.tweens.add({ targets: to, scale: { from: 1.35, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+      },
+    });
+  }
+
+  /** A trap just put down springs open: it pops up from the grass with a bounce. */
+  private popTrap(i: number) {
+    const sp = this.trapSprites[i];
+    if (!sp?.visible) return;
+    const base = (CELL * 0.8) / Math.max(sp.width, sp.height);
+    this.tweens.add({ targets: sp, scale: { from: 0.1, to: base }, angle: { from: -25, to: 0 }, duration: 380, ease: 'Back.easeOut' });
   }
 
   /** Everyone caught: the exit opens; an arrow on that edge shows the way to the next zone. */
@@ -421,8 +472,9 @@ export class GameScene extends Phaser.Scene {
       m.sprite.setPosition(px(x), feet).setDepth(feet).setScale(view === 'side' && v.dir < 0 ? -1 : 1, 1);
     }
     // The banner leads, held up by the front row: its cloth from the front or the back, its edge side-on.
-    const lead = at(1.35, 0), feet = px(lead.y) + CELL * 0.35, b = this.march.banner.setTexture(view === 'side' ? 'marcha-5' : 'marcha-4');
-    b.setScale((CELL * 1.5) / b.height).setFlipX(view === 'back').setPosition(px(lead.x), feet - CELL * 0.15 + Math.sin(t * 7.6) * 2).setDepth(feet);
+    // Side-on a banner is only its edge, so it shows from the front or behind, its poles on the ground just ahead.
+    const lead = at(1.25, 0), feet = px(lead.y) + CELL * 0.35, b = this.march.banner.setVisible(view !== 'side');
+    b.setScale((CELL * 2.2) / b.width).setFlipX(view === 'back').setPosition(px(lead.x), feet + Math.abs(Math.sin(t * 6)) * -2).setDepth(feet);
     if (Math.random() < 0.25) this.dust(px(at(-1.4, (Math.random() - 0.5) * 1.4).x), px(at(-1.4, 0).y) + CELL * 0.35);
   }
 
@@ -590,7 +642,7 @@ export class GameScene extends Phaser.Scene {
       [lift, tilt, flip] = [Math.sin(t * Math.PI) * CELL * 0.6, (g.vx > 0 ? 1 : -1) * 25 * t, g.vx > 0];
     }
     pose.setTexture(key);
-    const scale = (CELL * 1.9) / Math.max(pose.width, pose.height);
+    const scale = (CELL * POSE_SIZE[key]) / Math.max(pose.width, pose.height);
     pose.setFlipX(side && flip).setAngle(tilt).setPosition(x, y - lift).setDepth(y)
       .setTint(a.tint).setScale(scale * sx, scale * sy);
     a.shadow.setScale(1.6 - lift / CELL, 1);
@@ -644,7 +696,7 @@ export class GameScene extends Phaser.Scene {
     const left = trapsLeft(this.s);
     this.stock.forEach((t, i) => t.setVisible(i < this.s.traps.length).setAlpha(i < left ? 1 : 0.25));
     const clock = Math.ceil(this.s.clock);
-    this.hud.clock.setText(`⏱${clock}`).setColor(clock <= 15 ? COLORS.danger : COLORS.fg);
+    this.hud.clock.setText(`${clock}`).setColor(clock <= 15 ? COLORS.danger : COLORS.fg);
     this.hud.score.setText(`${this.s.score} PTS`);
     const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
@@ -662,14 +714,6 @@ export class GameScene extends Phaser.Scene {
   private floatText(x: number, y: number, msg: string, color: string) {
     const t = this.add.text(x, y, msg, textStyle(20, color)).setOrigin(0.5).setDepth(1500);
     this.tweens.add({ targets: t, y: y - 60, alpha: 0, duration: 900, onComplete: () => t.destroy() });
-  }
-
-  private burst(x: number, y: number) {
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const dot = this.add.rectangle(x, y, 8, 8, i % 2 ? 0xe8a33d : 0xf4ecd8).setDepth(1500);
-      this.tweens.add({ targets: dot, x: x + Math.cos(a) * 60, y: y + Math.sin(a) * 60, alpha: 0, duration: 400, onComplete: () => dot.destroy() });
-    }
   }
 
   private banner(msg: string, color = COLORS.fg) {

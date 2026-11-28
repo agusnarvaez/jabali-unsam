@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CATCH_POINTS, CHARGE_WINDUP, DIVE_TIME, LAND_TIME, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, MAX_TRAPS, POWERUP_EVERY,
+  CATCH_POINTS, CHARGE_WINDUP, DIVE_TIME, LAND_TIME, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, POWERUP_EVERY,
   POWERUP_TTL, ROWS, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS, RUN_OVER_STUN, VEHICLES,
 } from '../config';
 import { BOUNDS, OPPOSITE, clearance, dist, edgeSpot, gap, inBounds, onMainGround, type Obstacle } from './board';
@@ -189,7 +189,7 @@ describe('traps', () => {
     expect(dropTrap(s)).toEqual([]);
   });
 
-  it('catches an enemy that walks in and returns to stock', () => {
+  it('catches an enemy that walks in, and then that trap is spent for the level', () => {
     const r = rng();
     const s = game(r);
     s.guard = { ...s.guard, x: 2, y: 6.5 };
@@ -203,7 +203,7 @@ describe('traps', () => {
     s.guard.y = BOUNDS.minY;
     const ev = run(s, 5, NONE, r);
     expect(ev).toContainEqual(expect.objectContaining({ type: 'catch', by: 'trap' }));
-    expect(trapsLeft(s)).toBe(TRAPS);
+    expect(trapsLeft(s)).toBe(TRAPS - 1);
   });
 });
 
@@ -314,20 +314,22 @@ describe('power-ups', () => {
     expect(s.clock).toBeCloseTo(50 + MATE_SECONDS - STEP);
   });
 
-  it('credencial gives an extra trap up to the max, reset next level', () => {
+  it('credencial re-arms a spent trap, never more than the level has; a new level brings them all back', () => {
     const r = rng();
     const s = game(r);
     s.enemies = [];
     keepLevelAlive(s, 0);
-    for (let i = 0; i < MAX_TRAPS + 2; i++) {
-      s.powerUp = { kind: 'credencial', x: s.guard.x, y: s.guard.y, ttl: 10 };
-      step(s, NONE, STEP, r);
-    }
-    expect(s.traps).toHaveLength(MAX_TRAPS);
+    const credencial = () => { s.powerUp = { kind: 'credencial', x: s.guard.x, y: s.guard.y, ttl: 10 }; step(s, NONE, STEP, r); };
+    credencial();
+    expect(trapsLeft(s)).toBe(TRAPS); // nothing spent: nothing to give
+    s.traps[0].used = s.traps[1].used = true;
+    credencial();
+    expect(trapsLeft(s)).toBe(TRAPS - 1);
+    expect(s.traps).toHaveLength(TRAPS);
     Object.assign(s.enemies[0], { x: s.guard.x + 0.5, y: s.guard.y });
     dive(s, r, STEP); // catches the only jabalí
     leaveZone(s, r); // on to level 2
-    expect(s.traps).toHaveLength(TRAPS);
+    expect(trapsLeft(s)).toBe(TRAPS);
   });
 });
 
