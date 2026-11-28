@@ -86,11 +86,14 @@ for (const key of ['mate', 'credencial'])
 for (const key of ['tren-mitre', 'tecnotren', 'tornabus'])
   if (existsSync(`art/${key}.png`)) await webp(sharp(`art/${key}.png`).trim().resize({ height: 220 })).toFile(`${out}/${key}.webp`);
 
+// The drawing of the real tackle of 14/6/2018 (RANKING in colour, GAME OVER in black and white), 3:2 like the menu.
+if (existsSync('art/hecho.png')) await sharp('art/hecho.png').resize({ height: 900 }).webp({ quality: 80 }).toFile(`${out}/hecho.webp`);
+
 // Menu illustration, whole (3:2, not cropped): MenuScene fits it on the screen and fills the rest with a blurred copy.
 if (existsSync('art/menu.png')) await sharp('art/menu.png').resize({ height: 900 }).webp({ quality: 80 }).toFile(`${out}/menu.webp`);
 
-// Polaroids for the side bands (index.html): square photos of the story. Until there is an art/polaroid-N.png,
-// public/assets has placeholder crops of the menu and zone art.
+// Polaroids for the side bands (index.html): square photos of the story, new ones (not art already in the game).
+// Until there is an art/polaroid-N.png, that polaroid shows as not developed yet.
 for (const f of readdirSync('art').filter((f) => /^polaroid-\d+\.png$/.test(f)))
   await sharp(`art/${f}`).resize(480, 480, { fit: 'cover' }).webp({ quality: 80 }).toFile(`${out}/${f.replace('.png', '.webp')}`);
 

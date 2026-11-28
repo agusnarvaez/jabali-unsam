@@ -5,7 +5,7 @@ bienvenido.
 
 ## 1. Pedí acceso
 
-El repo es privado por ahora. En el menú del juego tocá **COLABORAR**, ingresá con tu cuenta y dejá tu usuario de
+El repo es privado por ahora. En el menú del juego tocá **SUMÁ CÓDIGO O ARTE**, ingresá con tu cuenta y dejá tu usuario de
 GitHub. Cuando te invitemos te llega un mail de GitHub: aceptalo y hacé un fork del repo (botón **Fork** en GitHub).
 Trabajás en tu fork y desde ahí mandás los pull requests.
 

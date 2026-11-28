@@ -13,7 +13,7 @@ function say(text: string, error = false) {
   msg.classList.toggle('error', error);
 }
 
-/** COLABORAR: login first (one request per player), then the GitHub username for the repo invitation. */
+/** SUMÁ CÓDIGO O ARTE: login first (one request per player), then the GitHub username for the repo invitation. */
 export async function openContribute() {
   const p = await openAuth();
   if (!p) return;

@@ -5,21 +5,20 @@ import { openAuth } from '../ui/authDialog';
 import { openContribute } from '../ui/contributeDialog';
 import { onControl } from '../ui/controls';
 import {
-  COLORS, effectsOn, fit, isMuted, musicOn, soundButton, textStyle, toggleEffects, toggleMusic, toggleMute, toggleTouch, touchOn,
+  COLORS, effectsOn, fit, FONT, isMuted, musicOn, soundButton, textStyle, toggleEffects, toggleMusic, toggleMute, toggleTouch, touchOn,
+  wholeArt,
 } from './ui';
 
-const HOW_TO = [
-  'OPERACIÓN MIGUELETE',
-  '',
-  'Junio de 2018. Un jabalí se metió en el',
-  'Campus Miguelete. Sos de seguridad:',
-  'encerralo sin lastimarlo.',
-  '',
-  'FLECHAS / WASD / D-PAD: moverte',
-  'ESPACIO / TACLEAR: tirarte de palomita',
-  'E / TRAMPA: dejar una jaula adelante',
-  'P / II: pausa    M: sonido',
-  '',
+const STORY = 'Junio de 2018. Un jabalí se metió en el\nCampus Miguelete. Sos de seguridad:\nencerralo sin lastimarlo.';
+// Keys drawn as keycaps (CÓMO JUGAR): labels, then what they do. 'o' is a plain "or" between two sets.
+const KEYS: [string[], string][] = [
+  [['▲', '◀', '▼', '▶', 'o', 'W', 'A', 'S', 'D'], 'moverte'],
+  [['ESPACIO'], 'tacle de palomita'],
+  [['E'], 'dejar una trampa'],
+  [['P'], 'pausa'],
+  [['M'], 'sonido sí / no'],
+];
+const TIPS = [
   'Huyen si te acercás. Acorralados, embisten:',
   'esquivalos y tacleálos cuando se cansan.',
   'Si errás el tacle, quedás en el piso.',
@@ -28,11 +27,12 @@ const HOW_TO = [
   'Atrapar seguido suma COMBO (hasta x4).',
   'MATE: +15 s   CREDENCIAL: +1 trampa',
   'Si el reloj llega a 0 perdés una vida.',
-  '',
-  'Tocá o apretá ENTER para volver',
-];
+].join('\n');
 
-interface Item { label: () => string; action: () => void; text?: Phaser.GameObjects.Text }
+interface Item {
+  icon: () => string; label: () => string; action: () => void;
+  text?: Phaser.GameObjects.Text; iconText?: Phaser.GameObjects.Text;
+}
 const yesNo = (on: boolean) => (on ? 'SÍ' : 'NO');
 
 export class MenuScene extends Phaser.Scene {
@@ -49,14 +49,8 @@ export class MenuScene extends Phaser.Scene {
   constructor() { super('menu'); }
 
   create() {
-    const { width, height } = this.scale;
-    // The illustration is 3:2 and the screen 5:4: it goes whole at the bottom (the dive stays in view) and a blurred,
-    // darker copy fills the band on top, where the title sits.
-    const bg = this.add.image(width / 2, height / 2, 'menu');
-    bg.setScale(1.05 * Math.max(width / bg.width, height / bg.height)).setTint(0x8a8a8a);
-    if (this.renderer.type === Phaser.WEBGL) bg.enableFilters().filters!.internal.addBlur(1, 2, 2, 2);
-    const art = fit(this.add.image(width / 2, height, 'menu').setOrigin(0.5, 1), width, height);
-    const band = height - art.displayHeight;
+    const { width } = this.scale;
+    const { band } = wholeArt(this, 'menu'); // the title sits in the band on top
     this.add.rectangle(width / 2, band, width, 3, 0xe8a33d, 0.8);
     fit(this.add.image(width / 2, band / 2, 'titulo'), 700, band - 10);
     soundButton(this, width - 45, 45);
@@ -65,10 +59,11 @@ export class MenuScene extends Phaser.Scene {
     this.box = this.add.rectangle(width / 2, 0, 0, 0, 0x000000, 0.55).setStrokeStyle(3, 0xe8a33d, 0.6);
 
     this.mainItems = [
-      { label: () => 'JUGAR', action: () => this.scene.start('game') },
-      { label: () => 'CÓMO JUGAR', action: () => this.toggleHelp() },
-      ...(firebaseEnabled ? [{ label: () => 'RANKING', action: () => this.scene.start('leaderboard') }] : []),
+      { icon: () => '🎮', label: () => 'JUGAR', action: () => this.scene.start('game') },
+      { icon: () => '📖', label: () => 'CÓMO JUGAR', action: () => this.toggleHelp() },
+      ...(firebaseEnabled ? [{ icon: () => '🏆', label: () => 'RANKING', action: () => this.scene.start('leaderboard') }] : []),
       {
+        icon: () => (this.player?.nickname ? '🚪' : '👤'),
         label: () => (this.player?.nickname ? `SALIR (${this.player.nickname})` : 'INICIAR SESIÓN'),
         action: () => {
           if (!firebaseEnabled) this.toast('Iniciar sesión no está disponible en esta versión');
@@ -76,16 +71,20 @@ export class MenuScene extends Phaser.Scene {
           else void openAuth(); // also asks for the nickname if the account has none yet
         },
       },
-      { label: () => 'CONFIGURACIÓN', action: () => this.showItems(this.configItems) },
-      ...(firebaseEnabled ? [{ label: () => 'COLABORAR', action: () => void openContribute() }] : []),
+      { icon: () => '⚙️', label: () => 'CONFIGURACIÓN', action: () => this.showItems(this.configItems) },
+      // Asks for code or art (a GitHub invitation), not money: the name and the icon say so.
+      ...(firebaseEnabled ? [{ icon: () => '🛠️', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void openContribute() }] : []),
     ];
     this.configItems = [
-      { label: () => `SONIDO: ${yesNo(!isMuted())}`, action: () => toggleMute(this) },
-      { label: () => `MÚSICA: ${yesNo(musicOn())}`, action: () => toggleMusic(this) },
-      { label: () => `EFECTOS: ${yesNo(effectsOn())}`, action: () => toggleEffects() },
-      { label: () => `PANTALLA COMPLETA: ${yesNo(Boolean(document.fullscreenElement))}`, action: () => this.toggleFullscreen() },
-      { label: () => `CONTROLES TÁCTILES: ${yesNo(touchOn())}`, action: () => toggleTouch(this) },
-      { label: () => 'VOLVER', action: () => this.backToMain() },
+      { icon: () => (isMuted() ? '🔇' : '🔊'), label: () => `SONIDO: ${yesNo(!isMuted())}`, action: () => toggleMute(this) },
+      { icon: () => '🎵', label: () => `MÚSICA: ${yesNo(musicOn())}`, action: () => toggleMusic(this) },
+      { icon: () => '💥', label: () => `EFECTOS: ${yesNo(effectsOn())}`, action: () => toggleEffects() },
+      {
+        icon: () => '🖥️', label: () => `PANTALLA COMPLETA: ${yesNo(Boolean(document.fullscreenElement))}`,
+        action: () => this.toggleFullscreen(),
+      },
+      { icon: () => '🕹️', label: () => `CONTROLES TÁCTILES: ${yesNo(touchOn())}`, action: () => toggleTouch(this) },
+      { icon: () => '↩️', label: () => 'VOLVER', action: () => this.backToMain() },
     ];
 
     this.cursor = fit(this.add.image(0, 0, 'jabali-1'), 70, 70).setDepth(1);
@@ -128,11 +127,13 @@ export class MenuScene extends Phaser.Scene {
 
   /** Swaps the list on screen (main menu or CONFIGURACIÓN), keeping the same cursor and controls. */
   private showItems(items: Item[], selected = 0) {
-    this.items.forEach((it) => it.text?.destroy());
+    this.items.forEach((it) => { it.text?.destroy(); it.iconText?.destroy(); });
     this.items = items;
     items.forEach((item, i) => {
-      item.text = this.add.text(this.scale.width / 2, this.top + i * 50, item.label(), textStyle(24)).setOrigin(0.5)
-        .setInteractive({ useHandCursor: true })
+      const y = this.top + i * 50;
+      item.text = this.add.text(0, y, item.label(), textStyle(24)).setOrigin(0, 0.5);
+      item.iconText = this.add.text(0, y, item.icon(), { fontSize: '30px' }).setOrigin(0.5);
+      for (const t of [item.text, item.iconText]) t.setInteractive({ useHandCursor: true })
         .on('pointerover', () => this.select(i))
         .on('pointerdown', () => this.activate(i));
     });
@@ -145,10 +146,13 @@ export class MenuScene extends Phaser.Scene {
     this.showItems(this.mainItems, this.mainItems.findIndex((it) => it.label() === 'CONFIGURACIÓN'));
   }
 
+  /** Labels in a left-aligned column, icons in a column on their left, the cursor further left. */
   private refreshLabels() {
-    this.items.forEach((it) => it.text?.setText(it.label()));
+    this.items.forEach((it) => { it.text?.setText(it.label()); it.iconText?.setText(it.icon()); });
     const widest = Math.max(...this.items.map((it) => it.text!.width));
-    this.box.setSize(widest + 180, this.box.height).setOrigin(0.5); // room for the cursor on the left
+    const left = this.scale.width / 2 - widest / 2 + 25;
+    this.items.forEach((it) => { it.text!.setX(left); it.iconText!.setX(left - 30); });
+    this.box.setSize(widest + 210, this.box.height).setOrigin(0.5).setX(this.scale.width / 2 - 20);
     this.select(this.selected);
   }
 
@@ -157,7 +161,7 @@ export class MenuScene extends Phaser.Scene {
     this.selected = Phaser.Math.Wrap(i, 0, this.items.length);
     this.items.forEach((it, j) => it.text?.setColor(j === this.selected ? COLORS.accent : COLORS.fg));
     const t = this.items[this.selected].text!;
-    this.cursor.setPosition(t.x - t.width / 2 - 50, t.y);
+    this.cursor.setPosition(t.x - 95, t.y);
   }
 
   private activate(i: number) {
@@ -190,8 +194,36 @@ export class MenuScene extends Phaser.Scene {
     // Full-screen interactive backdrop: blocks the menu items below and closes on tap.
     const shade = this.add.rectangle(0, 0, width, height, 0x000000, 0.4).setInteractive()
       .on('pointerdown', () => this.toggleHelp());
-    const bg = this.add.rectangle(0, 0, 960, 760, COLORS.panel, 0.95).setStrokeStyle(4, 0xe8a33d);
-    const text = this.add.text(0, 0, HOW_TO.join('\n'), { ...textStyle(18), align: 'center', lineSpacing: 12 }).setOrigin(0.5);
-    this.help = this.add.container(width / 2, height / 2, [shade, bg, text]).setDepth(3);
+    const keys = this.add.graphics();
+    const parts: Phaser.GameObjects.GameObject[] = [shade, this.add.rectangle(0, 0, 1000, 850, COLORS.panel).setStrokeStyle(4, 0xe8a33d), keys];
+    const text = (x: number, y: number, s: string, size = 16, color = COLORS.fg, originX = 0.5) =>
+      parts.push(this.add.text(x, y, s, { ...textStyle(size, color), align: 'center', lineSpacing: 8 }).setOrigin(originX, 0.5));
+    // A keycap: light top over a darker edge, label in dark ink. Returns where the next key starts.
+    const key = (x: number, y: number, label: string) => {
+      const w = label.length > 2 ? 200 : 46;
+      keys.fillStyle(0x8a7f6a).fillRoundedRect(x, y - 19, w, 44, 8);
+      keys.fillStyle(0xf4ecd8).fillRoundedRect(x, y - 23, w, 42, 8).lineStyle(2, 0x000000).strokeRoundedRect(x, y - 23, w, 42, 8);
+      const arrow = '▲◀▼▶'.includes(label); // the pixel font has no arrows: a system font draws them bigger
+      parts.push(this.add.text(x + w / 2, y - 2, label, { fontFamily: arrow ? 'sans-serif' : FONT, fontSize: arrow ? '22px' : '16px', color: '#1b1b24' })
+        .setOrigin(0.5));
+      return x + w + 8;
+    };
+
+    text(0, -390, 'CÓMO JUGAR', 26, COLORS.accent);
+    text(0, -315, STORY);
+    KEYS.forEach(([labels, what], i) => {
+      const y = -215 + i * 68;
+      let x = -440;
+      for (const l of labels) {
+        if (l !== 'o') x = key(x, y, l);
+        else { text(x + 12, y, 'o'); x += 32; }
+      }
+      text(60, y, what, 18, COLORS.fg, 0);
+    });
+    text(0, 120, 'En el celular: D-PAD para moverte, TACLEAR y TRAMPA', 14, COLORS.accent);
+    text(0, 262, TIPS);
+    text(0, 395, 'Tocá o apretá ENTER para volver', 14, COLORS.accent);
+    this.help = this.add.container(width / 2, height / 2, parts).setDepth(3);
   }
+
 }

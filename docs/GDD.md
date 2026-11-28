@@ -58,8 +58,12 @@ Hecho (v0.2):
 - Menú con la ilustración entera, INICIAR SESIÓN siempre a la vista y CONFIGURACIÓN: sonido, música y efectos por
   separado, pantalla completa y controles táctiles (se recuerdan en el navegador).
 - El juego queda en 5:4 (1125x900). En pantallas anchas, las bandas de los costados muestran polaroids con recuerdos
-  de la historia (`index.html`). Las fotos son `art/polaroid-N.png` (cuadradas, hechas con ChatGPT); mientras no
-  estén, hay recortes provisorios del menú y de los fondos.
+  de la historia (`index.html`). Las fotos son `art/polaroid-N.png` (cuadradas, hechas con ChatGPT, escenas que no
+  están en el juego); mientras no estén, la polaroid se ve sin revelar.
+- Íconos en cada ítem del menú y de CONFIGURACIÓN; CÓMO JUGAR con las teclas dibujadas. El botón para sumarse al repo se
+  llama SUMÁ CÓDIGO O ARTE (antes COLABORAR, que parecía un pedido de plata).
+- RANKING con el dibujo del tacle real del 14/6/2018 (`art/hecho.png`) y GAME OVER con ese dibujo en blanco y negro y
+  FALLASTE. Mientras no esté el dibujo, usan la ilustración del menú.
 
 Pendiente, de arriba hacia abajo:
 

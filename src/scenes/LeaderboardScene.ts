@@ -1,17 +1,22 @@
 import * as Phaser from 'phaser';
 import { getPlayer } from '../firebase/player';
 import { myRank, topScores } from '../firebase/scores';
-import { COLORS, textButton, textStyle } from './ui';
+import { COLORS, hechoKey, loadHecho, textButton, textStyle, wholeArt } from './ui';
 
 const TOP = 10;
 
 export class LeaderboardScene extends Phaser.Scene {
   constructor() { super('leaderboard'); }
 
+  preload() { loadHecho(this); }
+
   async create() {
     const { width, height } = this.scale;
-    this.add.image(0, 0, 'fondoMenu').setOrigin(0).setDisplaySize(width, height).setTint(0x444444);
-    this.add.text(width / 2, 70, 'RANKING', textStyle(44, COLORS.accent)).setOrigin(0.5);
+    // In honour of the real tackle: its drawing behind the table, still visible around it.
+    wholeArt(this, hechoKey(this));
+    this.add.rectangle(width / 2, 475, 960, 690, 0x000000, 0.6).setStrokeStyle(3, 0xe8a33d, 0.6);
+    this.add.text(width / 2, 55, 'RANKING', textStyle(44, COLORS.accent)).setOrigin(0.5);
+    this.add.text(width / 2, 108, 'En honor al tacle del 14/6/2018 en el Campus Miguelete', textStyle(14)).setOrigin(0.5);
     const back = () => this.scene.start('menu');
     textButton(this, width / 2, height - 60, 'VOLVER', back, 24);
     this.input.keyboard!.on('keydown-ESC', back);
