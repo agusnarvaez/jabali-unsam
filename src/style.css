@@ -1,7 +1,13 @@
 :root { --bg: #1b1b24; --fg: #f4ecd8; --accent: #e8a33d; --danger: #f25c54; --panel: #2b2b38; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: 'Press Start 2P', monospace; }
-body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; touch-action: none; user-select: none; }
+body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; touch-action: none; user-select: none; background: none; }
+/* What the 5:4 game leaves around it: the menu illustration, blurred and dimmed (MenuScene fills its own edges the same way).
+   body has no background so this shows over html's; inset < 0 hides the blur's soft edge. */
+body::before {
+  content: ''; position: fixed; inset: -40px; z-index: -1;
+  background: url(/assets/menu.webp) center / cover; filter: blur(16px) brightness(.5);
+}
 #game { flex: 1; min-height: 0; }
 canvas { display: block; }
 

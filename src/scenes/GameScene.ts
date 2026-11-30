@@ -52,6 +52,7 @@ const POSE_SIZE: Record<string, number> = {
 };
 const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
 const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
+let infiniteLives = false; // dev only (key V); outlives the scene so it stays on across levels and restarts
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
@@ -139,6 +140,10 @@ export class GameScene extends Phaser.Scene {
     kb.on('keydown-ESC', () => this.togglePause());
     kb.on('keydown-M', () => toggleMute(this));
     if (import.meta.env.DEV) kb.on('keydown-O', () => this.toggleObstacles()); // to trace obstacles over a new background
+    if (import.meta.env.DEV) kb.on('keydown-V', () => { // infinite lives, to playtest every level
+      infiniteLives = !infiniteLives;
+      this.banner(`VIDA INFINITA ${infiniteLives ? 'ON' : 'OFF'}`);
+    });
     const stop = onControl((c) => this.control(c));
     this.events.once('shutdown', stop);
 
@@ -153,6 +158,7 @@ export class GameScene extends Phaser.Scene {
       const input = this.readInput();
       const events: GameEvent[] = [];
       while (this.acc >= STEP) {
+        if (infiniteLives) this.s.lives = LIVES; // hits and the clock still take a heart, it just comes back
         events.push(...step(this.s, input, STEP, this.rng));
         this.acc -= STEP;
       }
