@@ -14,7 +14,7 @@ jobs:
         if: github.event_name == 'pull_request' && github.base_ref == 'main' && (github.head_ref != 'dev' || github.event.pull_request.head.repo.full_name != github.repository)
         run: echo "::error::Los PRs van a dev. main sólo se actualiza con un PR desde dev." && exit 1
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4 # version from packageManager in package.json
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1; pnpm version from packageManager
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
       - uses: actions/setup-java@v4 # Firestore emulator
@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4 # version from packageManager in package.json
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1; pnpm version from packageManager
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile && pnpm build
