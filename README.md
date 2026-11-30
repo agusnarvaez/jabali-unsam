@@ -28,7 +28,7 @@ Sólo con `pnpm dev`; en el build publicado no hacen nada.
 | Tecla | Qué hace |
 |---|---|
 | **O** | Dibuja los obstáculos de la zona sobre el fondo (para calcarlos) |
-| **V** | Vida infinita: los golpes y el reloj en 0 siguen sacando un corazón, pero vuelve enseguida. Sirve para recorrer todos los niveles. Dura hasta recargar la página |
+| **V** | Inmortal: el jabalí y los vehículos no te tiran ni te sacan corazones, y el corazón del reloj en 0 vuelve enseguida. El HUD dice INMORTAL mientras está activo. Sirve para recorrer todos los niveles. Queda guardado en el navegador hasta que la apagues con otra V |
 
 `window.__game` expone el juego en la consola (lo usan los tests de Playwright).
 

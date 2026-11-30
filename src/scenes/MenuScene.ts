@@ -74,7 +74,7 @@ export class MenuScene extends Phaser.Scene {
       },
       { icon: () => 'gear', label: () => 'CONFIGURACIÓN', action: () => this.showItems(this.configItems) },
       // Asks for code or art (a GitHub invitation), not money: the name and the icon say so.
-      ...(firebaseEnabled ? [{ icon: (): Icon => 'pencil', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void openContribute() }] : []),
+      ...(firebaseEnabled ? [{ icon: (): Icon => 'code', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void openContribute() }] : []),
     ];
     this.configItems = [
       { icon: () => (isMuted() ? 'soundOff' : 'soundOn'), label: () => `SONIDO: ${yesNo(!isMuted())}`, action: () => toggleMute(this) },

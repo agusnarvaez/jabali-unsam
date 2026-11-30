@@ -71,6 +71,7 @@ export interface GameState {
   powerUp: PowerUp | null;
   nextPowerUp: number; // seconds until the next power-up may appear
   over: boolean;
+  invulnerable?: boolean; // dev playtesting (key V): charges and vehicles go through the guard
 }
 
 export function newGame(rng: Rng): GameState {
@@ -358,7 +359,7 @@ function stepVehicle(s: GameState, dt: number, rng: Rng): GameEvent[] {
       Object.assign(e, { mode: 'walk', heading: norm(push(v.dir * 0.4, away)), timer: 0.9, gait: 1.6 });
   }
   const g = s.guard;
-  if (g.stun <= 0 && inside(g)) {
+  if (!s.invulnerable && g.stun <= 0 && inside(g)) {
     const away = g[c] >= v[c] ? 1 : -1, knock = push(v.dir * 3, away * 7);
     Object.assign(g, { stun: RUN_OVER_STUN, dive: 0, land: 0, crouch: 0, vx: knock.x, vy: knock.y });
     return hurt(s, { type: 'runOver', vehicle: v });
@@ -381,7 +382,7 @@ function resolveContacts(s: GameState): GameEvent[] {
       events.push(catchEnemy(s, e, 'trap'));
     } else if (g.dive > 0 && dist(g, e) < TACKLE_DISTANCE) {
       events.push(catchEnemy(s, e, 'tackle'));
-    } else if (e.mode === 'charge' && g.stun <= 0 && dist(g, e) < CATCH_DISTANCE) { // not again while he is down
+    } else if (e.mode === 'charge' && !s.invulnerable && g.stun <= 0 && dist(g, e) < CATCH_DISTANCE) { // not again while he is down
       Object.assign(g, { stun: STUN_TIME, dive: 0, land: 0, crouch: 0, vx: e.heading.x * KNOCKBACK, vy: e.heading.y * KNOCKBACK });
       [e.mode, e.timer] = ['tired', TIRED_TIME];
       events.push(...hurt(s, { type: 'guardHit', enemy: e }));

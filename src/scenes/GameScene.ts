@@ -53,7 +53,9 @@ const POSE_SIZE: Record<string, number> = {
 };
 const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
 const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
-let infiniteLives = false; // dev only (key V); outlives the scene so it stays on across levels and restarts
+// Dev only (key V): no hits, the clock's heart comes back. Saved in the browser so reloads (every code change) keep it.
+const IMMORTAL_KEY = 'jabali-inmortal';
+let infiniteLives = import.meta.env.DEV && (() => { try { return localStorage.getItem(IMMORTAL_KEY) === '1'; } catch { return false; } })();
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
@@ -84,6 +86,7 @@ export class GameScene extends Phaser.Scene {
   create() {
     const { width, height } = this.scale;
     this.s = newGame(this.rng);
+    this.s.invulnerable = infiniteLives;
     this.time.paused = false;
     this.actors.clear();
     this.overlay = undefined;
@@ -143,7 +146,10 @@ export class GameScene extends Phaser.Scene {
     if (import.meta.env.DEV) kb.on('keydown-O', () => this.toggleObstacles()); // to trace obstacles over a new background
     if (import.meta.env.DEV) kb.on('keydown-V', () => { // infinite lives, to playtest every level
       infiniteLives = !infiniteLives;
-      this.banner(`VIDA INFINITA ${infiniteLives ? 'ON' : 'OFF'}`);
+      this.s.invulnerable = infiniteLives;
+      if (infiniteLives) this.s.lives = LIVES;
+      try { localStorage.setItem(IMMORTAL_KEY, infiniteLives ? '1' : '0'); } catch { /* storage blocked: lasts until reload */ }
+      this.banner(`INMORTAL ${infiniteLives ? 'ON' : 'OFF'}`);
     });
     const stop = onControl((c) => this.control(c));
     this.events.once('shutdown', stop);
@@ -159,8 +165,8 @@ export class GameScene extends Phaser.Scene {
       const input = this.readInput();
       const events: GameEvent[] = [];
       while (this.acc >= STEP) {
-        if (infiniteLives) this.s.lives = LIVES; // hits and the clock still take a heart, it just comes back
         events.push(...step(this.s, input, STEP, this.rng));
+        if (infiniteLives) this.s.lives = LIVES; // refilled before the HUD reads it, so no heart ever looks lost
         this.acc -= STEP;
       }
       this.handle(events);
@@ -713,7 +719,7 @@ export class GameScene extends Phaser.Scene {
     this.hud.score.setText(`${this.s.score} PTS`);
     const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
-    this.hud.level.setText(`NIVEL ${this.s.level}`);
+    this.hud.level.setText(`${infiniteLives ? 'INMORTAL   ' : ''}NIVEL ${this.s.level}`);
   }
 
   /** The heart that was just lost jumps and fades, with a "-1 VIDA" next to it. */
