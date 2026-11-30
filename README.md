@@ -117,6 +117,6 @@ node scripts/contributors.mjs usuario-de-github
 
 ## Pendiente antes de hacerlo público
 
-- **Música y sonidos**: `elJabali.mp3` y `wilhelm.mp3` vienen del TP y parecen grabaciones de terceros. Antes de publicar,
-  confirmar que se pueden usar o reemplazarlos por audio con licencia libre (CC0).
+- **Sonidos**: la música del TP (`elJabali.mp3`) se sacó. Queda `wilhelm.mp3`, el grito Wilhelm clásico, que se deja a
+  propósito.
 - **Marca UNSAM**: el juego no usa el logo oficial. Para llamarlo "oficial" hay que hablar con Comunicación de la UNSAM.

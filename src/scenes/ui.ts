@@ -71,12 +71,10 @@ function store(key: string, on: boolean) {
   try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* private mode */ }
 }
 
-// Master switch (speaker button, M key): silences everything. Music and effects can also be turned off on their own.
+// Master switch (speaker button, M key): silences everything. Effects can also be turned off on their own.
 let muted = stored('muted', false);
-let music = stored('music', true);
 let effects = stored('sfx', true);
 export const isMuted = () => muted;
-export const musicOn = () => music;
 export const effectsOn = () => effects;
 export function toggleMute(scene: Phaser.Scene) {
   muted = !muted;
@@ -85,20 +83,11 @@ export function toggleMute(scene: Phaser.Scene) {
   scene.game.events.emit('mute', muted); // keeps every sound button in sync (M key, pause menu, buttons)
   return muted;
 }
-export function toggleMusic(scene: Phaser.Scene) {
-  music = !music;
-  store('music', music);
-  musicTrack(scene).setMute(!music);
-  return music;
-}
 export function toggleEffects() {
   effects = !effects;
   store('sfx', effects);
   return effects;
 }
-/** The looping background music (one instance for the whole game). */
-export const musicTrack = (scene: Phaser.Scene) =>
-  (scene.sound.get('musica') ?? scene.sound.add('musica', { loop: true, volume: 0.5, mute: !music })) as Phaser.Sound.WebAudioSound;
 /** Plays a sound effect unless effects are off. */
 export function sfx(scene: Phaser.Scene, key: string, config?: Phaser.Types.Sound.SoundConfig) {
   if (effects) scene.sound.play(key, config);
@@ -118,7 +107,7 @@ export function toggleTouch(scene: Phaser.Scene) {
   return touch;
 }
 
-/** Speaker button (always on screen): one tap turns music and sounds off or on, and it is remembered. */
+/** Speaker button (always on screen): one tap turns the sound off or on, and it is remembered. */
 export function soundButton(scene: Phaser.Scene, x: number, y: number, depth = 0) {
   const icon = () => iconTexture(scene, muted ? 'soundOff' : 'soundOn');
   scene.add.circle(x, y, 26, 0x000000, 0.6).setStrokeStyle(2, 0xe8a33d).setDepth(depth); // readable on any background
