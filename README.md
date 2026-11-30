@@ -29,6 +29,8 @@ Sólo con `pnpm dev`; en el build publicado no hacen nada.
 |---|---|
 | **O** | Dibuja los obstáculos de la zona sobre el fondo (para calcarlos) |
 | **V** | Inmortal: el jabalí y los vehículos no te tiran ni te sacan corazones, y el corazón del reloj en 0 vuelve enseguida. El HUD dice INMORTAL mientras está activo. Sirve para recorrer todos los niveles. Queda guardado en el navegador hasta que la apagues con otra V |
+| **F** | Mundo libre: saca los animales, frena el reloj y abre la salida, para recorrer cada zona viendo por dónde se puede pasar (con **O** se ven los obstáculos). Los vehículos y las marchas siguen pasando. Queda guardado en el navegador hasta otra F |
+| **N** | En mundo libre, salta a la zona siguiente |
 
 `window.__game` expone el juego en la consola (lo usan los tests de Playwright).
 

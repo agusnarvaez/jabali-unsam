@@ -130,7 +130,7 @@ const TRES_IA: Obstacle[] = [
   rect(0, 0, 2.0, 7.0), tree(1.47, 7.5, 0.2), rect(1.9, 0, 6.7, 6.7), // 3iA tower, its pillar, the main building
   rect(3.45, 6.9, 5.1, 1.0), tree(9.13, 5.73), // planter with bike racks, tree
   rect(11.9, 0.9, 3.1, 2.7), rect(11.75, 3.55, 3.25, 0.5), // lab module top right + its planter
-  rect(12.3, 4.5, 2.7, 2.9), rect(10.9, 4.6, 1.4, 3.9), rect(12.3, 7.4, 2.7, 1.05), // lab module right + planters
+  rect(12.3, 4.5, 2.7, 2.9), rect(11.4, 4.6, 0.9, 3.9), rect(12.3, 7.4, 2.7, 1.05), // lab module right + planters (the path left of the bike racks is open)
   rect(7.1, 8.25, 4.15, 2.85), // lab module bottom
   tree(5.9, 10.3, 0.7), tree(3.87, 10.3, 0.25), tree(6.7, 8.7), tree(14.7, 10.1, 0.6), tree(0.33, 10.9, 0.6), tree(10.8, 0.4, 0.8),
   lamp(10.4, 3.6), lamp(4.67, 10.3), lamp(12.24, 8.1),
@@ -158,9 +158,9 @@ const TDA: Obstacle[] = [
   rect(4.24, 1.6, 2.83, 3.6), rect(7.9, 1.25, 2.87, 3.95), // TICA and TDA (the gap between them is passable)
   rect(0, 3.25, 1.8, 1.65), rect(13.2, 3.25, 1.8, 1.65), rect(0, 6.7, 0.5, 2.7), rect(14.5, 6.7, 0.5, 2.7), // planters
   rect(2.85, 4.75, 0.9, 0.3), rect(11.2, 4.75, 0.9, 0.3), rect(0, 5.6, 1.47, 0.65), rect(13.53, 5.6, 1.47, 0.65), // bollards, ramps
-  rect(2.4, 5.85, 1.65, 0.4), rect(10.95, 5.85, 1.65, 0.4), rect(2.85, 10.05, 1.7, 0.4), rect(10.45, 10.05, 1.7, 0.4), // benches
+  rect(2.4, 5.85, 1.65, 0.4), rect(10.95, 5.85, 1.65, 0.4), rect(3.0, 10.1, 1.3, 0.3), rect(10.6, 10.1, 1.3, 0.3), // benches (the bottom ones leave room to walk past the planter)
   tree(3.09, 8.7, 0.4), tree(4.83, 8.7, 0.4), tree(6.6, 8.7, 0.4), tree(8.33, 8.7, 0.4), tree(10.04, 8.7, 0.4), tree(11.8, 8.7, 0.4),
-  rect(4.83, 10.75, 5.28, 0.85), tree(0.47, 11.1, 0.6), tree(14.4, 11.1, 0.6), // long planter, corner bushes
+  rect(4.95, 10.75, 5.01, 0.85), tree(0.47, 11.1, 0.6), tree(14.4, 11.1, 0.6), // long planter, corner bushes
   lamp(2.47, 4.25), lamp(12.5, 4.25), lamp(1.1, 8.3), lamp(13.87, 8.3), lamp(2.1, 10.7), lamp(12.87, 10.7),
 ];
 const SOCIALES: Obstacle[] = [
@@ -180,15 +180,15 @@ export const CAMPUS: Zone[] = ([
   { name: 'Tornavía', map: { x: 0.1, y: 0.6 }, exit: { side: 'up', at: 7.5 }, background: 'fondo-1', obstacles: TORNAVIA, tint: 0xffffff, intro: 'Junio de 2018. Un jabalí cruzó el arroyo y apareció en el patio del Tornavía. Encerralo sin lastimarlo antes de que termine tu turno.' },
   { name: 'Vías del Mitre', map: { x: 0.22, y: 0.18 }, lanes: [{ kind: 'train', y: 9.4 }, { kind: 'train', y: 10.5 }], background: 'fondo-vias', obstacles: VIAS, tint: 0xffffff, intro: 'Se escapó por el andén de la estación Miguelete. Ahora son dos, y no hay muchos lugares para acorralarlos.' },
   { name: 'Auditorio Tanque', map: { x: 0.2, y: 0.55 }, entry: { side: 'left', at: 8.0 }, exit: { side: 'up', at: 13.9 }, background: 'fondo-2', obstacles: TANQUES, tint: 0xffffff, intro: 'Se metieron entre el Tanque y el MicroLab, y aparecieron las ratas, que pican en velocidad.' },
-  { name: 'Rectorado', map: { x: 0.27, y: 0.75 }, lanes: [{ kind: 'bus', y: 4.95 }, { kind: 'march', y: 4.95 }], entry: { side: 'right', at: 4.05 }, exit: { side: 'down', at: 4.2 }, background: 'fondo-rectorado', obstacles: RECTORADO, tint: 0xffffff, intro: 'Están en la explanada del Rectorado, abierta y sin rincones. Usá las trampas: dejalas en el camino y empujalos hacia ellas.' },
+  { name: 'Rectorado', map: { x: 0.27, y: 0.75 }, lanes: [{ kind: 'bus', y: 4.95 }, { kind: 'march', y: 4.95 }], entry: { side: 'right', at: 4.05 }, exit: { side: 'left', at: 10.35 }, background: 'fondo-rectorado', obstacles: RECTORADO, tint: 0xffffff, intro: 'Están en la explanada del Rectorado, abierta y sin rincones. Usá las trampas: dejalas en el camino y empujalos hacia ellas.' },
   { name: 'Parque de Esculturas', map: { x: 0.31, y: 0.5 }, entry: { side: 'up', at: 11.9 }, background: 'fondo-esculturas', obstacles: ESCULTURAS, tint: 0xffffff, intro: 'Se esconden entre las esculturas del campus. Un mate te da tiempo extra; una credencial te devuelve una trampa que ya cerró.' },
   { name: 'Comedor Mensa', map: { x: 0.36, y: 0.62 }, background: 'fondo-3', obstacles: COMEDOR, tint: 0xffffff, intro: 'Olieron el choripán de la Mensa. Si atrapás varios seguidos, el combo multiplica los puntos.' },
   { name: 'La Carpa', map: { x: 0.42, y: 0.8 }, background: 'fondo-4', obstacles: CARPA, tint: 0xffffff, intro: 'Dan vueltas alrededor de la Carpa. Acorralados contra una pared embisten: esquivalos y tacleálos cuando se cansan.' },
   { name: 'Laboratorios', map: { x: 0.46, y: 0.55 }, lanes: [{ kind: 'march', x: 7.6 }], background: 'fondo-5', obstacles: LABS, tint: 0xffffff, intro: 'Corren entre Bioseguridad y el IIB. Los pasillos entre edificios son buenos embudos.' },
   { name: '3iA y Nanoatelier', map: { x: 0.5, y: 0.4 }, background: 'fondo-3ia', obstacles: TRES_IA, tint: 0xffffff, intro: 'Se metieron entre los módulos de investigación. Cuidado con los pasillos angostos.' },
   { name: 'TDA y TICA', map: { x: 0.57, y: 0.32 }, lanes: [{ kind: 'bus', y: 7.35 }, { kind: 'march', y: 10.3 }], background: 'fondo-tda', obstacles: TDA, tint: 0xffffff, intro: 'Corren por la plaza seca entre la TDA y la TICA. Hay un pasillo angosto entre las dos torres: usalo para cortarles el paso.' },
-  { name: 'Aulario', map: { x: 0.76, y: 0.45 }, lanes: [{ kind: 'bus', y: 7.3 }, { kind: 'march', x: 7.4 }], background: 'fondo-aulario', obstacles: AULARIO, tint: 0xffffff, intro: 'Corren por los pasillos entre las naves del Aulario: si entrás por uno, se escapan por el de al lado.' },
-  { name: 'Ciencias Sociales', map: { x: 0.82, y: 0.7 }, lanes: [{ kind: 'bus', y: 6.65 }, { kind: 'march', x: 7.2 }], background: 'fondo-sociales', obstacles: SOCIALES, tint: 0xffffff, intro: 'Llegaron a Ciencias Sociales. La fila de árboles parte la plaza en dos: rodeala o metete entre los troncos.' },
+  { name: 'Aulario', map: { x: 0.76, y: 0.45 }, lanes: [{ kind: 'bus', y: 7.3 }, { kind: 'march', y: 7.3 }], background: 'fondo-aulario', obstacles: AULARIO, tint: 0xffffff, intro: 'Corren por los pasillos entre las naves del Aulario: si entrás por uno, se escapan por el de al lado.' },
+  { name: 'Ciencias Sociales', map: { x: 0.82, y: 0.7 }, lanes: [{ kind: 'bus', y: 6.65 }, { kind: 'march', y: 6.65 }], background: 'fondo-sociales', obstacles: SOCIALES, tint: 0xffffff, intro: 'Llegaron a Ciencias Sociales. La fila de árboles parte la plaza en dos: rodeala o metete entre los troncos.' },
   { name: 'Edificio ITS', map: { x: 0.9, y: 0.8 }, lanes: [{ kind: 'march', y: 11.1 }], background: 'fondo-its', obstacles: ITS, tint: 0xffffff, intro: 'Ya ven la avenida desde el ITS. Que no lleguen a la vereda.' },
   { name: '25 de Mayo', map: { x: 0.3, y: 0.93 }, lanes: [{ kind: 'march', y: 11.1 }], background: 'fondo-6', obstacles: ENTRADA, tint: 0xffffff, intro: 'Están llegando a la entrada de 25 de Mayo. Si cruzan la reja, se van a la avenida: atrapalos antes.' },
 ] as Zone[]).map((z) => ({ ...z, props: propsFor(z.background) }));
