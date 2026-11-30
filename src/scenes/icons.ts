@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 
-// Monochrome 8×8 pixel icons for the menu and CONFIGURACIÓN. Drawn white with a black outline, then tinted with the
+// Monochrome 8×8 (or 16×16, for shapes that need detail) pixel icons for the menu and CONFIGURACIÓN. Drawn white with a black outline, then tinted with the
 // colour of their label (it changes when selected).
 const ICONS = {
   play: ['..#.....', '..##....', '..###...', '..####..', '..####..', '..###...', '..##....', '..#.....'],
@@ -8,8 +8,18 @@ const ICONS = {
   trophy: ['########', '#.####.#', '#.####.#', '.######.', '..####..', '...##...', '..####..', '.######.'],
   user: ['...##...', '..####..', '..####..', '...##...', '........', '.######.', '########', '########'],
   logout: ['####....', '#..#....', '#..#..#.', '#..#####', '#..#..#.', '#..#....', '#..#....', '####....'],
-  gear: ['...##...', '.######.', '.##..##.', '###..###', '###..###', '.##..##.', '.######.', '...##...'],
-  pencil: ['......##', '.....###', '....###.', '...###..', '..###...', '.###....', '##......', '#.......'],
+  gear: [
+    '......####......', '......####......', '..##.######.##..', '..############..',
+    '..############..', '..####....####..', '######....######', '#####......#####',
+    '#####......#####', '######....######', '..####....####..', '..############..',
+    '..############..', '..##.######.##..', '......####......', '......####......',
+  ],
+  code: [ // </>
+    '................', '................', '........##......', '........##......',
+    '...##...##.##...', '..##....##..##..', '.##....##....##.', '##.....##.....##',
+    '##.....##.....##', '.##....##....##.', '..##..##....##..', '...##.##...##...',
+    '......##........', '......##........', '................', '................',
+  ],
   soundOn: ['...#....', '..##.#..', '####..#.', '####..#.', '####..#.', '####..#.', '..##.#..', '...#....'],
   soundOff: ['...#....', '..##....', '####.#.#', '####..#.', '####.#.#', '####....', '..##....', '...#....'],
   music: ['..######', '..#....#', '..#....#', '..#....#', '..#....#', '.##...##', '###..###', '.#....#.'],
@@ -26,19 +36,20 @@ const ICONS = {
 } satisfies Record<string, string[]>;
 export type Icon = keyof typeof ICONS;
 
-const S = 4; // screen pixels per icon pixel
+const SIZE = 32; // screen pixels per icon side, whatever its grid
 
 /** Texture key of an icon; the texture is drawn the first time it is asked for. */
 export function iconTexture(scene: Phaser.Scene, name: Icon) {
   const key = `icon-${name}`;
   if (scene.textures.exists(key)) return key;
   const g = scene.make.graphics({}, false);
+  const S = SIZE / ICONS[name].length;
   for (const [color, grow] of [[0x000000, 2], [0xffffff, 0]] as const) {
     ICONS[name].forEach((row, y) => [...row].forEach((c, x) => {
       if (c === '#') g.fillStyle(color).fillRect(2 + x * S - grow, 2 + y * S - grow, S + 2 * grow, S + 2 * grow);
     }));
   }
-  g.generateTexture(key, 8 * S + 4, 8 * S + 4);
+  g.generateTexture(key, SIZE + 4, SIZE + 4);
   g.destroy();
   return key;
 }
@@ -46,6 +57,6 @@ export function iconTexture(scene: Phaser.Scene, name: Icon) {
 /** The same icon for HTML, as a CSS mask: elements with data-icon="name" get it before their text (style.css). */
 export function iconMask(name: Icon) {
   const d = ICONS[name].flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('');
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><path d='${d}'/></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${ICONS[name].length} ${ICONS[name].length}' shape-rendering='crispEdges'><path d='${d}'/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }

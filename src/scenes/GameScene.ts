@@ -143,6 +143,7 @@ export class GameScene extends Phaser.Scene {
     if (import.meta.env.DEV) kb.on('keydown-O', () => this.toggleObstacles()); // to trace obstacles over a new background
     if (import.meta.env.DEV) kb.on('keydown-V', () => { // infinite lives, to playtest every level
       infiniteLives = !infiniteLives;
+      if (infiniteLives) this.s.lives = LIVES;
       this.banner(`VIDA INFINITA ${infiniteLives ? 'ON' : 'OFF'}`);
     });
     const stop = onControl((c) => this.control(c));
@@ -159,8 +160,8 @@ export class GameScene extends Phaser.Scene {
       const input = this.readInput();
       const events: GameEvent[] = [];
       while (this.acc >= STEP) {
-        if (infiniteLives) this.s.lives = LIVES; // hits and the clock still take a heart, it just comes back
         events.push(...step(this.s, input, STEP, this.rng));
+        if (infiniteLives) this.s.lives = LIVES; // refilled before the HUD reads it, so no heart ever looks lost
         this.acc -= STEP;
       }
       this.handle(events);
