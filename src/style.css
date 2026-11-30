@@ -32,8 +32,8 @@ dialog input { display: block; width: 100%; margin-top: 4px; padding: 10px; font
 dialog button { font: inherit; padding: 10px 12px; border-radius: 6px; border: 2px solid var(--fg); background: var(--bg); color: var(--fg); cursor: pointer; }
 dialog button.primary { width: 100%; background: var(--accent); color: var(--bg); border-color: var(--accent); }
 dialog button.link { background: none; border: none; text-decoration: underline; padding: 6px 0; display: block; }
-dialog .row { display: flex; gap: 8px; }
-dialog .row button { flex: 1; }
+dialog .row { display: flex; gap: 6px; }
+dialog .row button { flex: 1; padding-inline: 6px; } /* room for "Crear cuenta" with its icon on one line */
 dialog .sep { text-align: center; opacity: .7; }
 #auth-error, #contribute-msg.error { color: var(--danger); }
 #auth-error, #contribute-msg { min-height: 1em; }
@@ -61,3 +61,11 @@ dialog .hint { opacity: .8; font-size: 10px; }
 .polaroid figcaption { font: 600 clamp(16px, 9cqw, 22px)/1.1 Caveat, cursive; color: #2b2b38; text-align: center; padding: 8px 2px 12px; }
 @container (max-width: 179px) { .polaroid { display: none; } }
 @media (max-height: 620px) { .polaroid:nth-child(2) { display: none; } }
+
+/* Every button has an icon (CONTRIBUTING.md). In the dialogs, data-icon="name" puts the menu's pixel icon
+   (src/scenes/icons.ts, set as --icon by main.ts) before the text, in the text colour. */
+[data-icon]::before {
+  content: ''; display: inline-block; width: 1.3em; height: 1.3em; margin-right: .5em; vertical-align: -.3em;
+  background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+.g-logo { display: inline-flex; padding: 3px; margin-right: .6em; vertical-align: -.4em; background: #fff; border-radius: 50%; }

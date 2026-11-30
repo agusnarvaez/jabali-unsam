@@ -8,6 +8,7 @@ import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
 import { buildPuppet, militante, posePuppet, RIGS, shade, type Puppet, type Rig, type View } from './puppet';
 import { COLORS, fit, isMuted, musicTrack, sfx, soundButton, textButton, textStyle, toggleMute } from './ui';
+import { iconTexture } from './icons';
 
 const px = (v: number) => v * CELL;
 const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
@@ -185,11 +186,17 @@ export class GameScene extends Phaser.Scene {
       this.add.rectangle(0, 0, width, height, 0x000000, 0.6).setInteractive(),
       this.add.rectangle(0, 0, 560, 420, COLORS.panel, 0.95).setStrokeStyle(4, 0xe8a33d),
       this.add.text(0, -150, 'PAUSA', textStyle(40)).setOrigin(0.5),
-      textButton(this, 0, -50, 'CONTINUAR', () => this.closeOverlay(), 26),
     ];
-    const sound = textButton(this, 0, 30, `SONIDO: ${isMuted() ? 'NO' : 'SÍ'}`, () => sound.setText(`SONIDO: ${toggleMute(this) ? 'NO' : 'SÍ'}`), 22);
+    // Each button comes with its pixel icon (a separate image): both go into the overlay.
+    const add = (b: Phaser.GameObjects.Text) => (items.push(b, b.getData('icon')), b);
+    add(textButton(this, 0, -50, 'CONTINUAR', () => this.closeOverlay(), 26, 'play'));
+    const sound = add(textButton(this, 0, 30, `SONIDO: ${isMuted() ? 'NO' : 'SÍ'}`, () => {
+      const off = toggleMute(this);
+      sound.setText(`SONIDO: ${off ? 'NO' : 'SÍ'}`);
+      (sound.getData('icon') as Phaser.GameObjects.Image).setTexture(iconTexture(this, off ? 'soundOff' : 'soundOn'));
+    }, 22, isMuted() ? 'soundOff' : 'soundOn'));
     // ponytail: this label isn't synced if the speaker button is used while paused; the game is paused, nobody can reach it.
-    items.push(sound, textButton(this, 0, 110, 'SALIR AL MENÚ', () => this.scene.start('menu'), 22));
+    add(textButton(this, 0, 110, 'SALIR AL MENÚ', () => this.scene.start('menu'), 22, 'home'));
     this.openOverlay('pause', items);
   }
 

@@ -42,14 +42,14 @@ export class GameOverScene extends Phaser.Scene {
         const btn = textButton(this, width / 2, 465, 'INGRESÁ PARA GUARDAR', async () => {
           const player = await openAuth();
           if (player) { btn.destroy(); void save(player); }
-        }, 22);
+        }, 22, 'user');
       }
     }
 
     const again = () => this.scene.start('game');
-    textButton(this, width / 2, 600, 'JUGAR DE NUEVO', again, 28);
-    textButton(this, width / 2, 690, 'MENÚ', () => this.scene.start('menu'), 24);
-    if (firebaseEnabled) textButton(this, width / 2, 770, 'RANKING', () => this.scene.start('leaderboard'), 24);
+    textButton(this, width / 2, 600, 'JUGAR DE NUEVO', again, 28, 'retry');
+    textButton(this, width / 2, 690, 'MENÚ', () => this.scene.start('menu'), 24, 'home');
+    if (firebaseEnabled) textButton(this, width / 2, 770, 'RANKING', () => this.scene.start('leaderboard'), 24, 'trophy');
 
     this.input.keyboard!.on('keydown-ENTER', again);
     const stop = onControl((c) => (c === 'trap' || c === 'tackle') && again());

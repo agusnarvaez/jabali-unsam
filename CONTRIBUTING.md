@@ -65,6 +65,9 @@ Eso sube la rama a tu fork. En GitHub abrí el PR hacia el repo original con bas
   estado y pasan los inputs. Más detalle en la sección "Estructura" del README.
 - Los números del juego (tiempo, puntos, vidas, velocidad) están en `src/config.ts`.
 - Los textos del juego van en castellano rioplatense.
+- Todo botón o acción lleva ícono: en las escenas, los pixel de un color de `src/scenes/icons.ts` (`textButton(..., icono)`
+  y los ítems del menú); en los diálogos HTML, `data-icon="nombre"` con esos mismos íconos. Nada de emojis. La única
+  excepción son las marcas, como la G de "Entrar con Google".
 - Arte y sonido: propios o con licencia libre (CC0). Nada bajado de internet sin saber su licencia.
 - Ideas y niveles pendientes: `docs/GDD.md` y `docs/niveles.md`.
 - Nada de claves ni secretos en el repo: el `.env` no se commitea.
