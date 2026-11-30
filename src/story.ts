@@ -40,6 +40,8 @@ const propsFor = (background: string): Prop[] =>
 
 const tree = (x: number, y: number, r = 0.5): Obstacle => ({ kind: 'circle', x, y, r });
 const rect = (x: number, y: number, w: number, h: number): Obstacle => ({ kind: 'rect', x, y, w, h });
+/** A lamp post: as tall as it is drawn (h cells above its base), so nobody can stand behind it with his feet on it. */
+const lamp = (x: number, y: number, h = 1.4) => rect(x - 0.12, y - h, 0.24, h + 0.12);
 
 // Traced on art/fondo-N.png (dev build: press O in game to see them over the drawing).
 const TORNAVIA: Obstacle[] = [
@@ -63,10 +65,9 @@ const TANQUES: Obstacle[] = [
   tree(1.35, 11.3, 0.3), tree(3.3, 11.65, 0.3), tree(4.6, 11.2), tree(9.5, 9.9, 0.55), tree(14.6, 11.5, 0.3), tree(12.8, 11.3, 0.6),
   tree(0.4, 5.3, 0.4), tree(2.5, 5.9, 0.45),
   rect(9.0, 2.5, 1.1, 0.6), rect(1.0, 6.7, 1.1, 0.7), rect(7.2, 9.4, 1.1, 0.6), // benches
-  tree(10.4, 2.3, 0.25), tree(0.65, 6.8, 0.25), tree(6.85, 9.3, 0.25), // lamp posts
+  lamp(10.4, 2.3), lamp(0.65, 6.8), lamp(6.85, 9.3),
 ];
 
-const lamp = (x: number, y: number) => tree(x, y, 0.25);
 const COMEDOR: Obstacle[] = [
   rect(0, 0, 6.0, 6.1), rect(6.0, 1.8, 1.8, 4.1), // Mensa pavilion, its deck with tables and the sail shades
   rect(14.2, 0, 0.8, 12), rect(13.6, 2.8, 0.7, 3.2), // building on the right
@@ -129,11 +130,11 @@ const ESCULTURAS: Obstacle[] = [
 const TRES_IA: Obstacle[] = [
   rect(0, 0, 2.0, 7.0), tree(1.47, 7.5, 0.2), rect(1.9, 0, 6.7, 6.7), // 3iA tower, its pillar, the main building
   rect(3.45, 6.9, 5.1, 1.0), tree(9.13, 5.73), // planter with bike racks, tree
-  rect(11.9, 0.9, 3.1, 2.7), rect(11.75, 3.55, 3.25, 0.5), // lab module top right + its planter
-  rect(12.3, 4.5, 2.7, 2.9), rect(11.4, 4.6, 0.9, 3.9), rect(12.3, 7.4, 2.7, 1.05), // lab module right + planters (the path left of the bike racks is open)
+  rect(11.9, 0.9, 3.1, 2.7), rect(11.75, 3.55, 3.25, 0.35), // lab module top right + its planter
+  rect(12.3, 4.65, 2.7, 2.75), rect(11.4, 4.65, 0.9, 3.85), rect(12.3, 7.4, 2.7, 1.05), // lab module right + planters (the path left of the bike racks is open)
   rect(7.1, 8.25, 4.15, 2.85), // lab module bottom
-  tree(5.9, 10.3, 0.7), tree(3.87, 10.3, 0.25), tree(6.7, 8.7), tree(14.7, 10.1, 0.6), tree(0.33, 10.9, 0.6), tree(10.8, 0.4, 0.8),
-  lamp(10.4, 3.6), lamp(4.67, 10.3), lamp(12.24, 8.1),
+  tree(5.9, 10.3, 0.7), tree(3.87, 10.3, 0.25), tree(6.7, 8.7), tree(14.7, 10.1, 0.6), tree(0.33, 10.9, 0.6), tree(10.8, 0.6, 0.3),
+  lamp(10.4, 3.6, 2.1), lamp(4.67, 10.3, 2.4), lamp(12.24, 8.1, 2.4), // tall ones here
 ];
 const AULARIO: Obstacle[] = [
   rect(0, 0, 2.95, 6.6), rect(4.0, 0, 3.07, 6.6), rect(8.65, 0, 3.1, 6.6), rect(12.7, 0, 2.3, 6.6), // the four naves
