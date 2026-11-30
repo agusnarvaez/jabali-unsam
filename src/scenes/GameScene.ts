@@ -53,7 +53,9 @@ const POSE_SIZE: Record<string, number> = {
 };
 const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
 const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
-let infiniteLives = false; // dev only (key V): no hits, the clock's heart comes back; outlives the scene so it stays on across levels and restarts
+// Dev only (key V): no hits, the clock's heart comes back. Saved in the browser so reloads (every code change) keep it.
+const IMMORTAL_KEY = 'jabali-inmortal';
+let infiniteLives = import.meta.env.DEV && (() => { try { return localStorage.getItem(IMMORTAL_KEY) === '1'; } catch { return false; } })();
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
@@ -146,7 +148,8 @@ export class GameScene extends Phaser.Scene {
       infiniteLives = !infiniteLives;
       this.s.invulnerable = infiniteLives;
       if (infiniteLives) this.s.lives = LIVES;
-      this.banner(`VIDA INFINITA ${infiniteLives ? 'ON' : 'OFF'}`);
+      try { localStorage.setItem(IMMORTAL_KEY, infiniteLives ? '1' : '0'); } catch { /* storage blocked: lasts until reload */ }
+      this.banner(`INMORTAL ${infiniteLives ? 'ON' : 'OFF'}`);
     });
     const stop = onControl((c) => this.control(c));
     this.events.once('shutdown', stop);
