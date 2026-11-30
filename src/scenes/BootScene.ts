@@ -49,7 +49,6 @@ export class BootScene extends Phaser.Scene {
     this.load.on('progress', (p: number) => (bar.width = BAR * (this.progress = p)));
     const rest = Object.keys(PIECES).filter((s) => !RUNNERS.includes(s)).flatMap(pieces);
     for (const key of [...IMAGES.filter((k) => k !== SCENE), ...rest]) this.load.image(key, `assets/${key}.webp`);
-    this.load.audio('musica', 'assets/elJabali.mp3');
     this.load.audio('grito', 'assets/jabaliGrito.mp3');
     this.load.audio('wilhelm', 'assets/wilhelm.mp3');
     this.load.once('complete', () => this.ready());

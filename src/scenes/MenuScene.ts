@@ -5,7 +5,7 @@ import { openAuth } from '../ui/authDialog';
 import { openContribute } from '../ui/contributeDialog';
 import { onControl } from '../ui/controls';
 import {
-  COLORS, effectsOn, fit, FONT, isMuted, musicOn, soundButton, textStyle, toggleEffects, toggleMusic, toggleMute, toggleTouch, touchOn,
+  COLORS, effectsOn, fit, FONT, isMuted, soundButton, textStyle, toggleEffects, toggleMute, toggleTouch, touchOn,
   wholeArt,
 } from './ui';
 import { iconTexture, type Icon } from './icons';
@@ -78,7 +78,6 @@ export class MenuScene extends Phaser.Scene {
     ];
     this.configItems = [
       { icon: () => (isMuted() ? 'soundOff' : 'soundOn'), label: () => `SONIDO: ${yesNo(!isMuted())}`, action: () => toggleMute(this) },
-      { icon: () => 'music', label: () => `MÚSICA: ${yesNo(musicOn())}`, action: () => toggleMusic(this) },
       { icon: () => 'burst', label: () => `EFECTOS: ${yesNo(effectsOn())}`, action: () => toggleEffects() },
       {
         icon: () => 'fullscreen', label: () => `PANTALLA COMPLETA: ${yesNo(Boolean(document.fullscreenElement))}`,

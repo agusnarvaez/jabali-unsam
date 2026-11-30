@@ -55,7 +55,7 @@ Hecho (v0.2):
 - Combo: atrapar dentro de los 3 s del anterior multiplica los puntos (x2, x3, x4).
 - Power-ups cada 20 s, duran 10 s: mate (+15 s) y credencial (te devuelve una trampa ya usada: hay 3 por nivel y la que atrapa algo no vuelve).
 - Pausa con botón (para celular), menú de pausa con sonido y salir; partículas al atrapar.
-- Menú con la ilustración entera, INICIAR SESIÓN siempre a la vista y CONFIGURACIÓN: sonido, música y efectos por
+- Menú con la ilustración entera, INICIAR SESIÓN siempre a la vista y CONFIGURACIÓN: sonido y efectos por
   separado, pantalla completa y controles táctiles (se recuerdan en el navegador).
 - El juego queda en 5:4 (1125x900). Lo que sobra alrededor muestra la ilustración del menú desenfocada y oscura
   (`src/style.css`). En pantallas anchas, las bandas de los costados muestran polaroids con recuerdos

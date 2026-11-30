@@ -7,7 +7,7 @@ import type { Rng } from '../logic/rng';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
 import { buildPuppet, militante, posePuppet, RIGS, shade, type Puppet, type Rig, type View } from './puppet';
-import { COLORS, fit, isMuted, musicTrack, sfx, soundButton, textButton, textStyle, toggleMute } from './ui';
+import { COLORS, fit, isMuted, sfx, soundButton, textButton, textStyle, toggleMute } from './ui';
 import { iconTexture } from './icons';
 
 const px = (v: number) => v * CELL;
@@ -133,9 +133,6 @@ export class GameScene extends Phaser.Scene {
     this.add.circle(pause, y, 26, 0x000000, 0.6).setStrokeStyle(2, 0xe8a33d).setDepth(1001)
       .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.togglePause());
     for (const dx of [-7, 7]) this.add.rectangle(pause + dx, y, 7, 22, 0xf4ecd8).setStrokeStyle(2, 0x000000).setDepth(1001);
-
-    const music = musicTrack(this);
-    if (!music.isPlaying) music.play();
 
     const kb = this.input.keyboard!;
     const K = Phaser.Input.Keyboard.KeyCodes;
@@ -389,7 +386,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onGameOver() {
-    this.sound.stopByKey('musica');
     sfx(this, 'wilhelm');
     this.banner('GAME OVER', COLORS.danger);
     this.time.delayedCall(1800, () => this.scene.start('gameover', { score: this.s.score, level: this.s.level }));

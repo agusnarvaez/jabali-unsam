@@ -15,7 +15,7 @@ const backgrounds = { tornaviasConBarra: 'tornaviasConBarra.png', fondoMenu: 'fo
 // The characters are not here: they come from art/ via import-art.mjs (the TP guard was a Nintendo sprite).
 const sprites = ['trampa', 'corazonLleno', 'corazonVacio', 'titulo'];
 // ponytail: audio copied as-is (no ffmpeg dependency); re-encode to Opus when music is replaced.
-const audio = ['elJabali.mp3', 'wilhelm.mp3', 'jabaliGrito.mp3'];
+const audio = ['wilhelm.mp3', 'jabaliGrito.mp3']; // the TP's music (elJabali.mp3) is left out
 
 const report = (from, to) => console.log(`${to}: ${statSync(from).size} -> ${statSync(to).size} bytes`);
 
