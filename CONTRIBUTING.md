@@ -27,7 +27,9 @@ emuladores (ver el README).
 ## 3. Trabajá en una rama que salga de dev
 
 `main` es lo que está publicado y `dev` es donde se junta lo nuevo. Nadie pushea directo a ninguna de las dos: todo
-entra por pull request. Antes de cada cambio, traé lo último de `dev`:
+entra por pull request. Una rama cuyo PR ya se mergeó no se vuelve a usar: lo que pushees después a esa rama no llega
+a `dev` (pasó con 4 commits de la rama de íconos del menú, que hubo que mandar en otro PR). Para ver si quedó algo afuera:
+`git fetch` y `git branch -a --no-merged dev`. Antes de cada cambio, traé lo último de `dev`:
 
 ```powershell
 git fetch upstream

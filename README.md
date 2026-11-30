@@ -15,6 +15,20 @@ npm run dev
 
 Sin `.env` el juego corre en modo invitado (sin login ni ranking).
 
+Con Claude Code (app de escritorio), `.claude/launch.json` levanta `npm run dev` en el puerto 5173 y lo abre en el
+panel del navegador, sin abrir una terminal.
+
+### Atajos de desarrollo
+
+Sólo con `npm run dev`; en el build publicado no hacen nada.
+
+| Tecla | Qué hace |
+|---|---|
+| **O** | Dibuja los obstáculos de la zona sobre el fondo (para calcarlos) |
+| **V** | Vida infinita: los golpes y el reloj en 0 siguen sacando un corazón, pero vuelve enseguida. Sirve para recorrer todos los niveles. Dura hasta recargar la página |
+
+`window.__game` expone el juego en la consola (lo usan los tests de Playwright).
+
 ### Con login y ranking, sin proyecto real (emuladores)
 
 Necesita Java 21 y `firebase-tools` (`npm i -g firebase-tools`).

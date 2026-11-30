@@ -57,7 +57,8 @@ Hecho (v0.2):
 - Pausa con botón (para celular), menú de pausa con sonido y salir; partículas al atrapar.
 - Menú con la ilustración entera, INICIAR SESIÓN siempre a la vista y CONFIGURACIÓN: sonido, música y efectos por
   separado, pantalla completa y controles táctiles (se recuerdan en el navegador).
-- El juego queda en 5:4 (1125x900). En pantallas anchas, las bandas de los costados muestran polaroids con recuerdos
+- El juego queda en 5:4 (1125x900). Lo que sobra alrededor muestra la ilustración del menú desenfocada y oscura
+  (`src/style.css`). En pantallas anchas, las bandas de los costados muestran polaroids con recuerdos
   de la historia (`index.html`). Las fotos son `art/polaroid-N.png` (cuadradas, hechas con ChatGPT, escenas que no
   están en el juego); mientras no estén, la polaroid se ve sin revelar.
 - Íconos en cada ítem del menú y de CONFIGURACIÓN; CÓMO JUGAR con las teclas dibujadas. El botón para sumarse al repo se
