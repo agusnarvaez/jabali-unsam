@@ -79,6 +79,9 @@ for (const [sheet, names] of Object.entries(POSE_SHEETS)) {
 }
 
 // Power-ups (one object per sheet).
+// The jaw trap: open (laid on the ground, and the stock in the HUD) and snapped shut (on a caught animal).
+for (const [src, key] of [['trampa-abierta', 'trampa'], ['trampa-cerrada', 'trampa-cerrada']])
+  if (existsSync(`art/${src}.png`)) await webp(sharp(`art/${src}.png`).trim().resize({ height: 160 })).toFile(`${out}/${key}.webp`);
 for (const key of ['mate', 'credencial'])
   if (existsSync(`art/${key}.png`)) await webp(sharp(`art/${key}.png`).trim().resize({ height: 128 })).toFile(`${out}/powerup-${key}.webp`);
 

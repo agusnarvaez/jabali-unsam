@@ -187,6 +187,7 @@ export function buildPuppet(scene: Phaser.Scene, rig: Rig): Puppet {
 export function posePuppet(p: Puppet, view: View, u: number, swing: number, head: number, crouch: number, now: number) {
   const lift = -stride(u).bob * Math.min(swing, 1.2) * 5; // all but the legs ride on the hips
   const bend = Math.min(swing, 1.2);
+  const run = Math.min(1, Math.max(0, (swing - 0.5) * 2)); // at full speed the arms pump: wider swing, elbows bent
   const flat = view !== 'side';
   for (const { part, c, y0, phase, sx, sy } of p.joints) {
     const s = stride(u + phase);
@@ -199,8 +200,8 @@ export function posePuppet(p: Puppet, view: View, u: number, swing: number, head
     if (part.drive === 'flag') deg = Math.sin(now * 5 + phase * 9) * 6; // flaps as they walk
     if (part.drive === 'hip') deg = -s.hip * swing - (part.kids ? crouch * 35 : 0); // forward is anticlockwise
     if (part.drive === 'knee') deg = s.knee * bend * 1.3 + crouch * 70; // a bit more than real, so the knee reads at this size
-    if (part.drive === 'shoulder') deg = -s.hip * swing * 0.8;
-    if (part.drive === 'elbow') deg = -(10 + Math.max(0, s.hip) * 0.8) * bend;
+    if (part.drive === 'shoulder') deg = -s.hip * swing * (0.8 + 0.9 * run);
+    if (part.drive === 'elbow') deg = -(10 + Math.max(0, s.hip) * 0.8) * bend - 65 * run;
     if (c.parentContainer === p.root && part.drive !== 'hip') c.y = y0 + lift;
     if (part.drive === 'head' || part.drive === 'body') continue;
     if (!flat || part.drive === 'tail' || part.drive === 'flag') c.setAngle(deg);

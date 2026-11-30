@@ -462,8 +462,8 @@ describe('drawn zones', () => {
 
   it('nooks walled off by the drawing are not main ground; the ways in and out are', () => {
     const tda = CAMPUS.find((z) => z.name === 'TDA y TICA')!.obstacles;
-    expect(clearance({ x: 3.1, y: 3.6 }, tda)).toBeGreaterThan(0.2); // free, but boxed in by a planter, a lamp and bollards
-    expect(onMainGround({ x: 3.1, y: 3.6 }, tda)).toBe(false);
+    expect(clearance({ x: 3.2, y: 3.6 }, tda)).toBeGreaterThan(0.2); // free, but boxed in by a planter, a lamp and bollards
+    expect(onMainGround({ x: 3.2, y: 3.6 }, tda)).toBe(false);
     const tornavia = CAMPUS[0].obstacles; // the ring hugs the grass: no room on the roof behind the bushes at its edge
     for (const p of [{ x: 4.71, y: 11.55 }, { x: 10.7, y: 11.4 }, { x: 12.86, y: 10.7 }]) expect(clearance(p, tornavia)).toBeLessThan(0);
     for (const [i, zone] of CAMPUS.entries()) {

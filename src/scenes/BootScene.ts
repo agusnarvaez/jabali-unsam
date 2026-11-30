@@ -7,7 +7,7 @@ import { isMuted, textStyle } from './ui';
 // Whole-body drawings of the guard: dive and landing from the front and the back, thrown back and lying after a hit.
 const POSES = ['dive-frente', 'land-frente', 'dive-espaldas', 'land-espaldas', 'golpe-vuela', 'golpe-tirado'].map((p) => `guardia-${p}`);
 const IMAGES = [
-  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'corazonLleno', 'corazonVacio', 'fondo-1', 'fondo-2', 'fondo-3', 'fondo-4', 'fondo-5', 'fondo-6',
+  'tornaviasConBarra', 'fondoMenu', 'mordor', 'titulo', 'trampa', 'trampa-cerrada', 'corazonLleno', 'corazonVacio', 'fondo-1', 'fondo-2', 'fondo-3', 'fondo-4', 'fondo-5', 'fondo-6',
   'fondo-vias', 'fondo-rectorado', 'fondo-esculturas', 'fondo-3ia', 'fondo-aulario', 'fondo-its', 'fondo-tda', 'fondo-sociales', 'tren-mitre', 'tecnotren', 'tornabus', 'menu', 'guardia-dive', 'guardia-land',
   'jabali-1', // the menu cursor
   ...POSES, 'powerup-mate', 'powerup-credencial',

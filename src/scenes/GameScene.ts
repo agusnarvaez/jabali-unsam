@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, ROWS, TRAPS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
 import type { Side, Vec } from '../logic/board';
 import { stride } from '../logic/gait';
-import { doorSpot, dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState, type Vehicle } from '../logic/rules';
+import { doorSpot, dropTrap, leaveZone, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState, type Vehicle } from '../logic/rules';
 import type { Rng } from '../logic/rng';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
@@ -53,9 +53,12 @@ const POSE_SIZE: Record<string, number> = {
 };
 const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
 const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
-// Dev only (key V): no hits, the clock's heart comes back. Saved in the browser so reloads (every code change) keep it.
-const IMMORTAL_KEY = 'jabali-inmortal';
-let infiniteLives = import.meta.env.DEV && (() => { try { return localStorage.getItem(IMMORTAL_KEY) === '1'; } catch { return false; } })();
+// Dev-only switches, saved in the browser so reloads (every code change) keep them.
+const devFlag = (key: string) => import.meta.env.DEV && (() => { try { return localStorage.getItem(key) === '1'; } catch { return false; } })();
+const saveFlag = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* storage blocked: lasts until reload */ } };
+const IMMORTAL_KEY = 'jabali-inmortal', FREE_KEY = 'jabali-mundo-libre';
+let infiniteLives = devFlag(IMMORTAL_KEY); // key V: no hits, the clock's heart comes back
+let freeRoam = devFlag(FREE_KEY); // key F: no animals, clock stopped, exit open, N skips to the next zone
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
@@ -148,9 +151,16 @@ export class GameScene extends Phaser.Scene {
       infiniteLives = !infiniteLives;
       this.s.invulnerable = infiniteLives;
       if (infiniteLives) this.s.lives = LIVES;
-      try { localStorage.setItem(IMMORTAL_KEY, infiniteLives ? '1' : '0'); } catch { /* storage blocked: lasts until reload */ }
+      saveFlag(IMMORTAL_KEY, infiniteLives);
       this.banner(`INMORTAL ${infiniteLives ? 'ON' : 'OFF'}`);
     });
+    if (import.meta.env.DEV) kb.on('keydown-F', () => { // free roam: walk every zone checking where you can and can't go
+      freeRoam = !freeRoam;
+      saveFlag(FREE_KEY, freeRoam);
+      this.banner(`MUNDO LIBRE ${freeRoam ? 'ON' : 'OFF'}`);
+      if (freeRoam) this.emptyZone();
+    });
+    if (import.meta.env.DEV) kb.on('keydown-N', () => { if (freeRoam && !this.overlay) this.handle(leaveZone(this.s, this.rng)); });
     const stop = onControl((c) => this.control(c));
     this.events.once('shutdown', stop);
 
@@ -241,6 +251,8 @@ export class GameScene extends Phaser.Scene {
       this.add.text(0, 140, 'Tocá o apretá una tecla', textStyle(14, COLORS.accent)).setOrigin(0.5),
     ];
     this.openOverlay('intro', items);
+    if (this.obstacleDebug) { this.toggleObstacles(); this.toggleObstacles(); } // redraw them for this zone
+    if (freeRoam) this.emptyZone();
     this.syncWorld();
     this.updateHud();
     this.refreshMinimap();
@@ -285,7 +297,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Caught. By a trap: the cage slams down on it, rattles while it struggles. By a tackle: a cartoon scuffle cloud with
+   * Caught. By a trap: the jaws snap shut on its leg, it rattles while it struggles. By a tackle: a cartoon scuffle cloud with
    * stars, it pops up dazed. Either way it then flies up into the score.
    */
   private onCatch(id: number, points: number, combo: number, by: 'tackle' | 'trap') {
@@ -297,9 +309,10 @@ export class GameScene extends Phaser.Scene {
     const s = a.sprite, x = s.x, y = s.y, caught: Phaser.GameObjects.GameObject[] = [s];
     this.floatText(x, y - 60, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
     if (by === 'trap') {
-      const cage = fit(this.add.image(x, y - CELL * 1.4, 'trampa'), CELL * 1.1, CELL * 1.1).setOrigin(0.5, 0.85).setDepth(s.depth + 1);
-      caught.push(cage);
-      this.tweens.add({ targets: cage, y, duration: 260, ease: 'Bounce.easeOut', onComplete: () => this.dust(x, y) });
+      // the jaws snap shut on its leg: the closed trap at its feet, a quick squash and a puff of dust
+      const jaws = fit(this.add.image(x, y, 'trampa-cerrada'), CELL * 0.9, CELL * 0.9).setOrigin(0.5, 0.6).setDepth(s.depth + 1);
+      caught.push(jaws);
+      this.tweens.add({ targets: jaws, scaleX: { from: jaws.scaleX * 1.3, to: jaws.scaleX }, scaleY: { from: jaws.scaleY * 0.6, to: jaws.scaleY }, duration: 160, ease: 'Back.easeOut', onComplete: () => this.dust(x, y) });
       this.tweens.add({ targets: s, scaleY: s.scaleY * 0.8, duration: 110, yoyo: true, delay: 220 });
       this.tweens.add({ targets: caught, angle: { from: -7, to: 7 }, duration: 70, yoyo: true, repeat: 4, delay: 300 });
     } else {
@@ -362,6 +375,17 @@ export class GameScene extends Phaser.Scene {
       this.startZone();
       this.cameras.main.fadeIn(220, 0, 0, 0);
     });
+  }
+
+  /** Mundo libre: the animals go away and the exit opens, so the zone can be walked end to end (the clock stops). */
+  private emptyZone() {
+    this.actors.forEach((a) => { a.sprite.destroy(); a.shadow.destroy(); });
+    this.actors.clear();
+    this.s.enemies.forEach((e) => (e.caught = true));
+    if (!this.s.cleared) {
+      this.s.cleared = true;
+      this.onCleared(this.s.exit);
+    }
   }
 
   private onGameOver() {
@@ -492,8 +516,10 @@ export class GameScene extends Phaser.Scene {
     }
     // The banner leads, held up by the front row: its cloth from the front or the back, its edge side-on.
     // Side-on a banner is only its edge, so it shows from the front or behind, its poles on the ground just ahead.
-    const lead = at(1.25, 0), feet = px(lead.y) + CELL * 0.35, b = this.march.banner.setVisible(view !== 'side');
-    b.setScale((CELL * 2.2) / b.width).setFlipX(view === 'back').setPosition(px(lead.x), feet + Math.abs(Math.sin(t * 6)) * -2).setDepth(feet);
+    // It sits just ahead of the front row (along 0.9), as wide as their outstretched arms, so its poles are in their hands.
+    const lead = at(1.0, 0), feet = px(lead.y) + CELL * 0.35, b = this.march.banner.setVisible(view !== 'side');
+    // never mirrored: from behind it still reads EDUCACIÓN PÚBLICA
+    b.setScale((CELL * 1.7) / b.width).setPosition(px(lead.x), feet + Math.abs(Math.sin(t * 6)) * -2).setDepth(feet);
     if (Math.random() < 0.25) this.dust(px(at(-1.4, (Math.random() - 0.5) * 1.4).x), px(at(-1.4, 0).y) + CELL * 0.35);
   }
 
@@ -719,7 +745,7 @@ export class GameScene extends Phaser.Scene {
     this.hud.score.setText(`${this.s.score} PTS`);
     const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
-    this.hud.level.setText(`${infiniteLives ? 'INMORTAL   ' : ''}NIVEL ${this.s.level}`);
+    this.hud.level.setText(`${freeRoam ? 'LIBRE   ' : infiniteLives ? 'INMORTAL   ' : ''}NIVEL ${this.s.level}`);
   }
 
   /** The heart that was just lost jumps and fades, with a "-1 VIDA" next to it. */

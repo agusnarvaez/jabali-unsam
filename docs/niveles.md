@@ -15,7 +15,7 @@ Estado: **hecho** = fondo y obstáculos integrados; **fotos** = hay referencias 
 | 2 | Vías del Mitre y estación Miguelete | Franja de vías que cruza todo el nivel | **Tren**: cada tanto pasa por las vías; asusta a los animales y si te agarra te tira | hecho (fondo-vias, con tren) |
 | 3 | Vagones y restos ferroviarios | Vagones largos que cortan el espacio | **Escondites**: los animales se meten en los vagones y no se ven hasta que te acercás | faltan fotos |
 | 4 | Auditorio Tanque y MicroLab | Dos edificios redondos | Sirven para acorralar. Se entra por el camino de la izquierda y se sale por el de arriba a la derecha | hecho (fondo-2) |
-| 5 | Rectorado y explanada del mástil | Plaza abierta, casi sin obstáculos | Difícil acorralar: hay que usar trampas. Se entra por el camino de la derecha y se sale por el de abajo a la izquierda | hecho (fondo-rectorado) |
+| 5 | Rectorado y explanada del mástil | Plaza abierta, casi sin obstáculos | Difícil acorralar: hay que usar trampas. Se entra por el camino de la derecha y se sale por el borde izquierdo, por el camino de abajo | hecho (fondo-rectorado) |
 | 6 | Parque de Esculturas y anfiteatro | Esculturas sueltas, gradas | Esculturas como obstáculos chicos; se puede pasar por detrás y te tapan. Se entra por el camino de arriba | hecho (fondo-esculturas) |
 
 ## Acto 2: el corazón del campus
