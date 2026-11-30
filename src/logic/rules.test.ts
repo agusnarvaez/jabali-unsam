@@ -263,6 +263,19 @@ describe('animals', () => {
     expect(s.lives).toBe(LIVES - 1);
     expect(s.enemies[0].mode).toBe('tired');
   });
+
+  it('a charge goes through an invulnerable guard (dev key V)', () => {
+    const r = rng();
+    const s = game(r);
+    s.invulnerable = true;
+    s.guard = { ...s.guard, x: BOUNDS.maxX - 1.5, y: 6.5 };
+    s.enemies = [makeEnemy(0, 'jabali', { x: BOUNDS.maxX, y: 6.5 })];
+    keepLevelAlive(s);
+    s.enemies[1].x = BOUNDS.minX;
+    expect(types(run(s, CHARGE_WINDUP + 0.4, NONE, r))).not.toContain('guardHit');
+    expect(s.guard.stun).toBe(0);
+    expect(s.lives).toBe(LIVES);
+  });
 });
 
 describe('clock and lives', () => {

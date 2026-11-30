@@ -53,7 +53,7 @@ const POSE_SIZE: Record<string, number> = {
 };
 const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
 const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
-let infiniteLives = false; // dev only (key V); outlives the scene so it stays on across levels and restarts
+let infiniteLives = false; // dev only (key V): no hits, the clock's heart comes back; outlives the scene so it stays on across levels and restarts
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
@@ -84,6 +84,7 @@ export class GameScene extends Phaser.Scene {
   create() {
     const { width, height } = this.scale;
     this.s = newGame(this.rng);
+    this.s.invulnerable = infiniteLives;
     this.time.paused = false;
     this.actors.clear();
     this.overlay = undefined;
@@ -143,6 +144,7 @@ export class GameScene extends Phaser.Scene {
     if (import.meta.env.DEV) kb.on('keydown-O', () => this.toggleObstacles()); // to trace obstacles over a new background
     if (import.meta.env.DEV) kb.on('keydown-V', () => { // infinite lives, to playtest every level
       infiniteLives = !infiniteLives;
+      this.s.invulnerable = infiniteLives;
       if (infiniteLives) this.s.lives = LIVES;
       this.banner(`VIDA INFINITA ${infiniteLives ? 'ON' : 'OFF'}`);
     });
@@ -714,7 +716,7 @@ export class GameScene extends Phaser.Scene {
     this.hud.score.setText(`${this.s.score} PTS`);
     const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
-    this.hud.level.setText(`NIVEL ${this.s.level}`);
+    this.hud.level.setText(`${infiniteLives ? 'INMORTAL   ' : ''}NIVEL ${this.s.level}`);
   }
 
   /** The heart that was just lost jumps and fades, with a "-1 VIDA" next to it. */
