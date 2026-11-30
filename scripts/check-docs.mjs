@@ -1,5 +1,5 @@
 // Keeps the docs honest: fails if they point at files or functions that no longer exist, or if a playable zone
-// is missing from the level plan. Runs in the git hooks and in CI (`npm run check:docs`).
+// is missing from the level plan. Runs in the git hooks and in CI (`pnpm check:docs`).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

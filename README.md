@@ -8,19 +8,22 @@ Stack: Phaser 4 + Vite + TypeScript. Firebase Auth (Google y email/contraseña) 
 
 ## Correrlo
 
+Usa [pnpm](https://pnpm.io), no npm: bloquea los scripts de instalación de las dependencias y no baja versiones
+con menos de un día publicadas. Instalalo con `corepack enable` (viene con Node) o `npm i -g pnpm`.
+
 ```powershell
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Sin `.env` el juego corre en modo invitado (sin login ni ranking).
 
-Con Claude Code (app de escritorio), `.claude/launch.json` levanta `npm run dev` en el puerto 5173 y lo abre en el
+Con Claude Code (app de escritorio), `.claude/launch.json` levanta `pnpm dev` en el puerto 5173 y lo abre en el
 panel del navegador, sin abrir una terminal.
 
 ### Atajos de desarrollo
 
-Sólo con `npm run dev`; en el build publicado no hacen nada.
+Sólo con `pnpm dev`; en el build publicado no hacen nada.
 
 | Tecla | Qué hace |
 |---|---|
@@ -31,7 +34,7 @@ Sólo con `npm run dev`; en el build publicado no hacen nada.
 
 ### Con login y ranking, sin proyecto real (emuladores)
 
-Necesita Java 21 y `firebase-tools` (`npm i -g firebase-tools`).
+Necesita Java 21 y `firebase-tools` (`pnpm add -g firebase-tools`).
 
 ```powershell
 firebase emulators:start --only auth,firestore --project demo-jabali
@@ -40,7 +43,7 @@ firebase emulators:start --only auth,firestore --project demo-jabali
 En otra terminal:
 
 ```powershell
-$env:VITE_USE_EMULATORS = '1'; npm run dev
+$env:VITE_USE_EMULATORS = '1'; pnpm dev
 ```
 
 ## Cómo se juega
@@ -54,13 +57,13 @@ tren en las vías y con el Tornabús. Reglas completas en `docs/GDD.md`; recorri
 
 | Comando | Qué cubre |
 |---|---|
-| `npm test` | Reglas del juego (`src/logic`): física, tacle, trampas, puntos, reloj, zonas y salidas, vehículos |
-| `npm run test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso |
-| `npm run test:e2e` | Playwright: carga, menú, jugar, mover, poner trampa y CONFIGURACIÓN en desktop y en un Pixel 7 |
-| `npm run check:docs` | Que la documentación no nombre archivos o funciones que ya no existen, y que cada zona esté en `docs/niveles.md` |
-| `npm run prepush` | Tipos + lint + tests + documentación |
+| `pnpm test` | Reglas del juego (`src/logic`): física, tacle, trampas, puntos, reloj, zonas y salidas, vehículos |
+| `pnpm test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso |
+| `pnpm test:e2e` | Playwright: carga, menú, jugar, mover, poner trampa y CONFIGURACIÓN en desktop y en un Pixel 7 |
+| `pnpm check:docs` | Que la documentación no nombre archivos o funciones que ya no existen, y que cada zona esté en `docs/niveles.md` |
+| `pnpm prepush` | Tipos + lint + tests + documentación |
 
-**Hooks de git** (en `.githooks/`, se activan solos con `npm install`):
+**Hooks de git** (en `.githooks/`, se activan solos con `pnpm install`):
 
 - `pre-commit`: tipos, lint, tests del juego y documentación.
 - `pre-push`: no deja pushear directo a `main` ni a `dev` (se cambian sólo con PRs hacia `dev`); corre lo mismo que
@@ -84,7 +87,7 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 
 ### Sumar una zona
 
-1. Dibujá el fondo (vista cenital, 3:2) y guardalo como `art/fondo-<nombre>.png`; `npm run assets` lo recorta.
+1. Dibujá el fondo (vista cenital, 3:2) y guardalo como `art/fondo-<nombre>.png`; `pnpm assets` lo recorta.
 2. En `src/story.ts`, calcá los obstáculos en celdas (15 × 12). En desarrollo, la tecla **O** los dibuja sobre el fondo.
 3. Agregá la zona a `CAMPUS` y a `docs/niveles.md` (el chequeo de documentación lo pide), y el fondo en `src/scenes/BootScene.ts`.
 

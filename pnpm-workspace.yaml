@@ -1,0 +1,5 @@
+# Dependencies that may run install scripts (pnpm blocks the rest). Neither is needed for a Vite web build:
+# @firebase/util's postinstall writes Hosting auto-init defaults (we configure via VITE_FIREBASE_*), protobufjs only checks versions.
+allowBuilds:
+  '@firebase/util': false
+  protobufjs: false
