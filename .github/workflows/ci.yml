@@ -14,18 +14,19 @@ jobs:
         if: github.event_name == 'pull_request' && github.base_ref == 'main' && (github.head_ref != 'dev' || github.event.pull_request.head.repo.full_name != github.repository)
         run: echo "::error::Los PRs van a dev. main sólo se actualiza con un PR desde dev." && exit 1
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from packageManager in package.json
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
+        with: { node-version: 24, cache: pnpm }
       - uses: actions/setup-java@v4 # Firestore emulator
         with: { distribution: temurin, java-version: 21 }
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run check:docs
-      - run: npm i -g firebase-tools && npm run test:rules
-      - run: npx playwright install --with-deps chromium && npm run test:e2e
-      - run: npm run build
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm check:docs
+      - run: pnpm add -g firebase-tools && pnpm test:rules
+      - run: pnpm exec playwright install --with-deps chromium && pnpm test:e2e
+      - run: pnpm build
 
   deploy:
     # Runs once the repo has the FIREBASE_PROJECT_ID variable and FIREBASE_SERVICE_ACCOUNT secret (see README).
@@ -34,9 +35,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from packageManager in package.json
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: npm ci && npm run build
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile && pnpm build
         env:
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}

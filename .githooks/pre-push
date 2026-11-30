@@ -10,7 +10,7 @@ while read -r _local _sha remote_ref _rsha; do
       exit 1 ;;
   esac
 done
-[ -d node_modules ] || { echo "pre-push: falta node_modules, corré npm install"; exit 1; }
+[ -d node_modules ] || { echo "pre-push: falta node_modules, corré pnpm install"; exit 1; }
 echo "pre-push:"
 "$here/run-step" "tipos, lint, tests y documentación" prepush || exit 1
 base=$(git rev-parse --abbrev-ref --symbolic-full-name @{upstream} 2>/dev/null || echo origin/dev)

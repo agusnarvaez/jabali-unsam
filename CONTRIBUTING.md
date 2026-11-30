@@ -17,8 +17,8 @@ Necesitás Git y Node 24. Java 21 y `firebase-tools` sólo si vas a tocar las re
 git clone https://github.com/TU-USUARIO/jabali-unsam.git
 cd jabali-unsam
 git remote add upstream https://github.com/agusnarvaez/jabali-unsam.git
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Sin `.env` el juego corre en modo invitado (sin login ni ranking). Para probar login y ranking en tu compu usá los
@@ -43,11 +43,11 @@ Los commits van cortos y en el estilo del repo (`feat: …`, `fix: …`, `docs: 
 
 | Comando | Cuándo |
 |---|---|
-| `npm run prepush` | Siempre: typecheck, lint y tests (lo mismo que corre el CI) |
-| `npm run test:rules` | Si tocaste `firestore.rules` (necesita Java 21 y `firebase-tools`) |
-| `npm run test:e2e` | Si tocaste escenas, menús o controles |
+| `pnpm prepush` | Siempre: typecheck, lint y tests (lo mismo que corre el CI) |
+| `pnpm test:rules` | Si tocaste `firestore.rules` (necesita Java 21 y `firebase-tools`) |
+| `pnpm test:e2e` | Si tocaste escenas, menús o controles |
 
-`npm install` deja activos los hooks de git del repo: corren estos checks solos antes de cada commit y push, y el
+`pnpm install` deja activos los hooks de git del repo: corren estos checks solos antes de cada commit y push, y el
 pre-push rechaza cualquier push directo a `main` o `dev` (lo que va ahí entra por PR hacia `dev`). Si algo falla, se
 arregla: no uses `--no-verify`.
 
