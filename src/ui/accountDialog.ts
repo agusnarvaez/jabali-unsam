@@ -3,6 +3,7 @@ import { auth } from '../firebase/app';
 import { getPlayer, logout } from '../firebase/player';
 import { ROLES, SCHOOLS, isUnsamEmail, type Profile, type School, type UnsamRole } from '../logic/unsam';
 import { iconMask } from '../scenes/icons';
+import { busy } from './busy';
 
 const dialog = document.querySelector<HTMLDialogElement>('#account')!;
 const form = document.querySelector<HTMLFormElement>('#account-form')!;
@@ -16,15 +17,16 @@ select('role').append(...Object.entries(ROLES).map(([value, label]) => new Optio
 select('school').append(...Object.entries(SCHOOLS).map(([value, label]) => new Option(label, value)));
 input('year').max = String(thisYear);
 
-function say(text: string, error = false) {
+function say(text: string, kind: 'error' | 'loading' | '' = '') {
   msg.textContent = text;
-  msg.classList.toggle('error', error);
+  msg.classList.toggle('error', kind === 'error');
+  msg.classList.toggle('loading', kind === 'loading');
 }
 
 /** The UNSAM account that vouches for the profile: the one signed in now, or a linked one (validProfile in the rules). */
 let via: string | null = null;
 
-function quitButton(onclick: () => void) {
+function quitButton(onclick: (e: MouseEvent) => void) {
   const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Quitar', onclick });
   b.dataset.icon = 'close';
   b.style.setProperty('--icon', iconMask('close'));
@@ -40,7 +42,7 @@ async function refresh() {
 
   $('#account-aliases').replaceChildren(...aliases.map((a) => {
     const li = Object.assign(document.createElement('li'), { textContent: a.unsam ? 'Cuenta UNSAM' : 'Otra cuenta de Google' });
-    li.append(quitButton(() => run(async () => { await unlink(a.uid); say('Listo: esa cuenta ya no entra como vos.'); })));
+    li.append(quitButton((e) => run(async () => { await unlink(a.uid); say('Listo: esa cuenta ya no entra como vos.'); }, e.currentTarget)));
     return li;
   }));
 
@@ -55,16 +57,15 @@ async function refresh() {
   $('#account-delete').hidden = !profile;
 }
 
-async function run(action: () => Promise<unknown>) {
+async function run(action: () => Promise<unknown>, button?: EventTarget | null) {
   const buttons = form.querySelectorAll('button');
   buttons.forEach((b) => (b.disabled = true));
   try {
-    await action();
-    await refresh();
+    await busy(button, async () => { await action(); await refresh(); });
   } catch (err) {
     const code = (err as { code?: string }).code;
     say(code === 'auth/popup-closed-by-user' ? 'Se cerró la ventana de Google'
-      : code === 'permission-denied' ? 'No se pudo guardar, probá de nuevo' : (err as Error).message || 'Algo falló', true);
+      : code === 'permission-denied' ? 'No se pudo guardar, probá de nuevo' : (err as Error).message || 'Algo falló', 'error');
   } finally {
     buttons.forEach((b) => (b.disabled = false));
   }
@@ -72,17 +73,17 @@ async function run(action: () => Promise<unknown>) {
 
 /** MI CUENTA: linked accounts, the UNSAM profile and SALIR. */
 export function openAccount() {
-  say('');
+  say('Cargando tu cuenta...', 'loading');
   dialog.showModal();
-  void run(async () => {});
+  void run(async () => say(''));
 }
 
-$('#account-link').onclick = () => run(async () => {
-  say('');
+$('#account-link').onclick = (e) => run(async () => {
+  say('Esperando a Google...', 'loading');
   await linkAccount();
   say('¡Vinculada! Ya podés entrar con esa cuenta.');
-});
-$('#account-save').onclick = () => run(async () => {
+}, e.currentTarget);
+$('#account-save').onclick = (e) => run(async () => {
   say('');
   const year = Number(input('year').value);
   if (!Number.isInteger(year) || year < 1960 || year > thisYear) throw new Error('Revisá el año de ingreso');
@@ -92,11 +93,11 @@ $('#account-save').onclick = () => run(async () => {
   };
   await saveProfile(getPlayer()!.uid, profile);
   say('Perfil guardado.');
-});
-$('#account-delete').onclick = () => run(async () => {
+}, e.currentTarget);
+$('#account-delete').onclick = (e) => run(async () => {
   say('');
   await deleteProfile(getPlayer()!.uid);
   say('Perfil borrado.');
-});
+}, e.currentTarget);
 $('#account-logout').onclick = () => { dialog.close(); void logout(); };
 $('#account-close').onclick = () => dialog.close();

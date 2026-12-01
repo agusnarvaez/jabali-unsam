@@ -25,7 +25,13 @@ jobs:
       - run: pnpm test
       - run: pnpm check:docs
       - run: pnpm add -g firebase-tools && pnpm test:rules
-      - run: pnpm exec playwright install --with-deps chromium && pnpm test:e2e
+      # The Ubuntu mirrors the runners use time out now and then while installing Chromium's fonts: apt retries each
+      # download and the whole install gets three tries before the job fails.
+      - name: Install Chromium for Playwright
+        run: |
+          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries
+          for try in 1 2 3; do pnpm exec playwright install --with-deps chromium && exit 0; sleep 20; done; exit 1
+      - run: pnpm test:e2e
       - run: pnpm build
 
   deploy:
