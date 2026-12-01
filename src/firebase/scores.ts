@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc,
+  collection, doc, getCountFromServer, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc, where,
 } from 'firebase/firestore';
 import { db } from './app';
 import type { Player } from './player';
@@ -32,7 +32,15 @@ export async function allScores(): Promise<ScoreRow[]> {
 /** stats/{day}: the day in Argentina (UTC-3) as days since 1970, same as isToday in firestore.rules. */
 export const statsDay = (ms = Date.now()) => String(Math.floor((ms - 3 * 3600_000) / 86_400_000));
 
-/** Counts a finished game for the admin panel (no personal data). Never throws: offline it just isn't counted. */
-export function countPlay(signedIn: boolean) {
-  setDoc(doc(db!, 'stats', statsDay()), { [signedIn ? 'member' : 'guest']: increment(1) }, { merge: true }).catch(() => {});
+/** The counters of stats/{day} (see firestore.rules): games played, and the save-your-score invitation's funnel. */
+export type Stat = 'guest' | 'member' | 'invite' | 'inviteTap' | 'inviteSaved';
+
+/** Adds 1 to a counter for the admin panel (no personal data). Never throws: offline it just isn't counted. */
+export function countStat(stat: Stat) {
+  setDoc(doc(db!, 'stats', statsDay()), { [stat]: increment(1) }, { merge: true }).catch(() => {});
+}
+
+/** The place a score would take in the ranking (1 = first). One aggregation query: one read per 1000 scores. */
+export async function rankFor(score: number) {
+  return (await getCountFromServer(query(collection(db!, 'scores'), where('best', '>', score)))).data().count + 1;
 }

@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/app';
 import { getPlayer, type Player } from '../firebase/player';
-import { countPlay, submitScore } from '../firebase/scores';
+import { countStat, rankFor, submitScore } from '../firebase/scores';
 import { openAuth } from '../ui/authDialog';
 import { onControl } from '../ui/controls';
 import { COLORS, hechoKey, loadHecho, textButton, textStyle, wholeArt } from './ui';
@@ -25,26 +25,23 @@ export class GameOverScene extends Phaser.Scene {
     const status = this.add.text(width / 2, 465, '', { ...textStyle(18), align: 'center' }).setOrigin(0.5);
 
     const save = async (p: Player | null) => {
-      if (!p?.nickname || score <= 0) return;
+      if (!p?.nickname || score <= 0) return false;
       status.setText('Guardando...');
       try {
         const r = await submitScore(p, score, level);
         status.setText(r.record ? '¡NUEVO RÉCORD PERSONAL!' : `Tu récord sigue siendo ${r.best}`);
+        return true;
       } catch {
         status.setText('No se pudo guardar el puntaje').setColor(COLORS.danger);
+        return false;
       }
     };
 
-    if (firebaseEnabled) countPlay(!!getPlayer());
+    if (firebaseEnabled) countStat(getPlayer() ? 'member' : 'guest');
     if (firebaseEnabled && score > 0) {
       const p = getPlayer();
       if (p?.nickname) void save(p);
-      else {
-        const btn = textButton(this, width / 2, 465, 'INGRESÁ PARA GUARDAR', async () => {
-          const player = await openAuth();
-          if (player) { btn.destroy(); void save(player); }
-        }, 22, 'user');
-      }
+      else this.invite(score, save);
     }
 
     const again = () => this.scene.start('game');
@@ -55,5 +52,26 @@ export class GameOverScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-ENTER', again);
     const stop = onControl((c) => (c === 'trap' || c === 'tackle') && again());
     this.events.once('shutdown', stop);
+  }
+
+  /**
+   * A guest's score is lost unless they sign in: say what it would be worth (its place in the ranking, points for their
+   * school) and offer to keep it. stats counts how often the offer shows, is tapped and ends with the score saved.
+   */
+  private invite(score: number, save: (p: Player | null) => Promise<boolean>) {
+    const { width } = this.scale;
+    const pitch = this.add.text(width / 2, 445, `¡${score} puntos! Entrá y guardalos en el ranking`, textStyle(18, COLORS.accent)).setOrigin(0.5);
+    const sub = this.add.text(width / 2, 478, 'Un toque con Google. Con tu perfil UNSAM, también suman para tu escuela.', textStyle(13)).setOrigin(0.5);
+    rankFor(score)
+      .then((rank) => pitch.active && pitch.setText(`¡${score} puntos! Quedarías ${rank}.º en el ranking`))
+      .catch(() => {}); // offline: the generic line stays
+    countStat('invite');
+    const btn = textButton(this, width / 2, 528, 'GUARDAR MI PUNTAJE', async () => {
+      countStat('inviteTap');
+      const player = await openAuth();
+      if (!player) return;
+      [btn, pitch, sub].forEach((o) => o.destroy());
+      if (await save(player)) countStat('inviteSaved');
+    }, 24, 'user');
   }
 }
