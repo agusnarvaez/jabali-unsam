@@ -69,27 +69,37 @@
       <form method="dialog" id="account-form">
         <h2 data-icon="user">Mi cuenta</h2>
         <p id="account-who"></p>
-        <h3>Cuentas vinculadas</h3>
-        <p class="hint">Vinculá otra cuenta de Google, por ejemplo la de la UNSAM, para entrar con cualquiera de las dos y seguir
-          siendo el mismo jugador.</p>
-        <ul id="account-aliases"></ul>
-        <button type="button" id="account-link" data-icon="userPlus">Vincular otra cuenta</button>
-        <h3>Perfil UNSAM</h3>
-        <p id="account-unsam-hint" class="hint"></p>
-        <fieldset id="account-profile">
-          <label>Sos <select name="role"></select></label>
-          <label>Escuela o instituto <select name="school"></select></label>
-          <label>Carrera <input name="career" maxlength="60" autocomplete="off" /></label>
-          <label>Año de ingreso <input name="year" type="number" min="1960" step="1" inputmode="numeric" /></label>
-          <p class="hint">En el ranking se ve la escuela al lado de tu apodo. El resto sólo lo ve el equipo del juego.</p>
-          <div class="row">
-            <button type="button" id="account-save" class="primary" data-icon="play">Guardar perfil</button>
-            <button type="button" id="account-delete" data-icon="close">Borrarlo</button>
-          </div>
-        </fieldset>
+        <div class="cols">
+          <section>
+            <h3>Cuentas vinculadas</h3>
+            <p class="hint">Vinculá otra cuenta de Google, por ejemplo la de la UNSAM, para entrar con cualquiera de las dos y
+              seguir siendo el mismo jugador.</p>
+            <ul id="account-aliases"></ul>
+            <button type="button" id="account-link" data-icon="userPlus">Vincular otra cuenta</button>
+          </section>
+          <section>
+            <h3>Perfil UNSAM</h3>
+            <p id="account-unsam-hint" class="hint"></p>
+            <fieldset id="account-profile">
+              <label>Sos <select name="role"></select></label>
+              <label>Escuela o instituto <select name="school"></select></label>
+              <div class="pair">
+                <label>Carrera <input name="career" maxlength="60" autocomplete="off" placeholder="Ej: Ingeniería" /></label>
+                <label>Ingreso <input name="year" type="number" min="1960" step="1" inputmode="numeric" /></label>
+              </div>
+              <p class="hint">En el ranking se ve la escuela al lado de tu apodo. El resto sólo lo ve el equipo del juego.</p>
+              <div class="row">
+                <button type="button" id="account-save" class="primary" data-icon="play">Guardar perfil</button>
+                <button type="button" id="account-delete" data-icon="close">Borrarlo</button>
+              </div>
+            </fieldset>
+          </section>
+        </div>
         <p id="account-msg" role="status"></p>
-        <button type="button" id="account-logout" data-icon="logout">Salir</button>
-        <button type="button" id="account-close" class="link" data-icon="close">Cerrar</button>
+        <div class="foot">
+          <button type="button" id="account-logout" data-icon="logout">Salir</button>
+          <button type="button" id="account-close" class="link" data-icon="close">Cerrar</button>
+        </div>
       </form>
     </dialog>
 
