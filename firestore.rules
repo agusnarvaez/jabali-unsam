@@ -37,7 +37,9 @@ service cloud.firestore {
     // Linked accounts. Firebase allows one Google account per user, so a second one (say the UNSAM one) becomes an alias:
     // signing in with it plays as the same player. The game holds both sessions at once (src/firebase/accounts.ts): the
     // player writes links/{player} -> { alias } and then the alias writes aliases/{alias} -> { player, unsam }, which
-    // proves both accounts belong to the same person. unsam: the alias signed in with a verified UNSAM Google account.
+    // proves both accounts belong to the same person. The link is single-use: the alias deletes it in the same batch,
+    // so after QUITAR that account cannot link itself again. unsam: it signed in with a verified UNSAM Google account.
+    function linkDoc(player) { return /databases/$(database)/documents/links/$(player); }
     function unsamToken() {
       let t = request.auth.token;
       return t.get('email_verified', false) == true && t.get('firebase', {}).get('sign_in_provider', '') == 'google.com'
@@ -47,13 +49,15 @@ service cloud.firestore {
       allow create, update: if signedIn() && request.auth.uid == uid && exists(userDoc(uid))
         && request.resource.data.keys().hasOnly(['alias'])
         && request.resource.data.alias is string && request.resource.data.alias != uid;
+      allow delete: if signedIn() && (request.auth.uid == uid || request.auth.uid == resource.data.alias);
     }
     match /aliases/{a} {
       allow read, delete: if signedIn() && (request.auth.uid == a || resource.data.player == request.auth.uid);
       allow create: if signedIn() && request.auth.uid == a
         && request.resource.data.keys().hasOnly(['player', 'unsam'])
         && request.resource.data.player is string
-        && get(/databases/$(database)/documents/links/$(request.resource.data.player)).data.alias == a
+        && get(linkDoc(request.resource.data.player)).data.alias == a
+        && !existsAfter(linkDoc(request.resource.data.player))
         && exists(userDoc(request.resource.data.player)) && !exists(aliasDoc(request.resource.data.player))
         && !exists(userDoc(a))
         && request.resource.data.unsam == unsamToken();

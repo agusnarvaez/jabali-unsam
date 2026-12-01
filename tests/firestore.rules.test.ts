@@ -204,9 +204,13 @@ describe('linked accounts and UNSAM profile', () => {
   const ana = () => google('ana', 'ana@gmail.com');
   const anaUnsam = () => google('anaU', 'ana@estudiantes.unsam.edu.ar');
   const profile = (via: string, extra = {}) => ({ role: 'estudiante', school: 'ECyT', career: 'Ingeniería', year: 2024, via, ...extra });
+  // What linkAccount does: the player offers the link, the alias accepts and uses it up in one batch.
   async function link(alias = anaUnsam(), aliasUid = 'anaU', unsam = true) {
     await setDoc(doc(ana(), 'links', 'ana'), { alias: aliasUid });
-    return setDoc(doc(alias, 'aliases', aliasUid), { player: 'ana', unsam });
+    const b = writeBatch(alias);
+    b.set(doc(alias, 'aliases', aliasUid), { player: 'ana', unsam });
+    b.delete(doc(alias, 'links', 'ana'));
+    return b.commit();
   }
   beforeEach(() => claim(ana(), 'ana', 'Ana'));
 
@@ -216,6 +220,13 @@ describe('linked accounts and UNSAM profile', () => {
     await assertSucceeds(getDoc(doc(alias, 'users', 'ana')));
     await assertSucceeds(setDoc(doc(alias, 'scores', 'ana'), score(60, 2)));
     await assertSucceeds(getDocs(query(collection(ana(), 'aliases'), where('player', '==', 'ana'))));
+  });
+  it('the link is single-use: after QUITAR the account cannot link itself again', async () => {
+    await setDoc(doc(ana(), 'links', 'ana'), { alias: 'anaU' });
+    await assertFails(setDoc(doc(anaUnsam(), 'aliases', 'anaU'), { player: 'ana', unsam: true })); // without using it up
+    await link();
+    await deleteDoc(doc(ana(), 'aliases', 'anaU'));
+    await assertFails(setDoc(doc(anaUnsam(), 'aliases', 'anaU'), { player: 'ana', unsam: true }));
   });
   it('no alias without the player asking for it, or onto somebody else', async () => {
     await assertFails(setDoc(doc(anaUnsam(), 'aliases', 'anaU'), { player: 'ana', unsam: true }));

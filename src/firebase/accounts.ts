@@ -1,6 +1,6 @@
 import { deleteApp } from 'firebase/app';
 import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, where, writeBatch } from 'firebase/firestore';
 import { isUnsamEmail, schoolTag, type Profile } from '../logic/unsam';
 import { db, firebaseApp } from './app';
 import { getPlayer, reloadPlayer } from './player';
@@ -20,11 +20,15 @@ export async function linkAccount() {
     const { user } = await signInWithPopup(second.auth, new GoogleAuthProvider().setCustomParameters({ prompt: 'select_account' }));
     if (user.uid === player.uid) throw new Error('Esa es la misma cuenta con la que entraste');
     await setDoc(doc(db!, 'links', player.uid), { alias: user.uid });
-    await setDoc(doc(second.db, 'aliases', user.uid), { player: player.uid, unsam: isUnsamEmail(user.email) }).catch(() => {
+    // The alias accepts and uses up the link in one batch (the rules require both).
+    const accept = writeBatch(second.db);
+    accept.set(doc(second.db, 'aliases', user.uid), { player: player.uid, unsam: isUnsamEmail(user.email) });
+    accept.delete(doc(second.db, 'links', player.uid));
+    await accept.commit().catch(() => {
       throw new Error('Esa cuenta ya tiene su propio jugador o ya está vinculada');
     });
-    await signOut(second.auth);
   } finally {
+    await signOut(second.auth).catch(() => {}); // never leave the second account signed in on this device
     await deleteApp(second.app);
   }
 }
@@ -34,7 +38,11 @@ export async function listAliases(player: string): Promise<Alias[]> {
   return snap.docs.map((d) => ({ uid: d.id, unsam: d.data().unsam === true }));
 }
 
-export const unlink = (alias: string) => deleteDoc(doc(db!, 'aliases', alias));
+/** QUITAR: the account stops playing as this player. Also drops a pending link, in case one was left half done. */
+export async function unlink(alias: string) {
+  await deleteDoc(doc(db!, 'aliases', alias));
+  await deleteDoc(doc(db!, 'links', getPlayer()!.uid));
+}
 
 export async function getProfile(player: string) {
   const snap = await getDoc(doc(db!, 'profiles', player));
