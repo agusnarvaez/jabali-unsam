@@ -417,8 +417,10 @@ describe('obstacles', () => {
     const s = newGame(rng());
     s.enemies = [];
     const g = s.guard;
-    for (let x = 0.5; x < 15; x += 0.5)
-      for (let y = 1.5; y < 12; y += 0.5)
+    // ponytail: 1-unit grid; each 1.5 s walk sweeps ~6.75 units, so every edge still gets slid along.
+    // A 0.5 grid took ~5 s under the full suite and tripped Vitest's timeout.
+    for (let x = 0.5; x < 15; x += 1)
+      for (let y = 1.5; y < 12; y += 1)
         for (let a = 0; a < 8; a++) {
           Object.assign(g, { x, y, vx: 0, vy: 0, stun: 0, dive: 0, land: 0, crouch: 0 });
           if (clearance(g, s.obstacles) < 0) continue;
@@ -426,7 +428,9 @@ describe('obstacles', () => {
           for (let t = 0; t < 1.5; t += STEP) {
             const from = { x: g.x, y: g.y };
             step(s, dir, STEP, rng());
-            expect(dist(from, g)).toBeLessThan(GUARD_SPEED * STEP * 2); // walking speed, give or take a slide
+            const moved = dist(from, g);
+            const limit = GUARD_SPEED * STEP * 2; // walking speed, give or take a slide
+            if (moved >= limit) expect(moved, `from (${x}, ${y}) heading ${a * 45}°`).toBeLessThan(limit); // expect only on a miss: one per step was most of the cost
           }
         }
   });
