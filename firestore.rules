@@ -153,22 +153,33 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
-    // stats/{day} -> { guest, member }: games played per day, no personal data. The id is the day in Argentina (UTC-3)
-    // as days since 1970, and only today's can be written. Each game adds exactly 1 to one counter; member needs a login.
+    // stats/{day}: counters per day, no personal data. The id is the day in Argentina (UTC-3) as days since 1970, and
+    // only today's can be written; each write adds exactly 1 to one counter.
+    //   guest / member: games played without / with a login (member needs one);
+    //   invite, inviteTap, inviteSaved: the game over invitation to save the score was shown, tapped, and ended with the
+    //   score saved (that one needs a login). They tell whether guests don't see the invitation or don't want it.
     // ponytail: anyone can inflate the counters one by one; App Check (GDD) if that ever matters.
     function isToday(day) {
       return day.matches('^[0-9]+$') && int(day) == math.floor((request.time.toMillis() - 10800000) / 86400000);
     }
+    function counters() {
+      return signedIn() ? ['guest', 'member', 'invite', 'inviteTap', 'inviteSaved'] : ['guest', 'invite', 'inviteTap'];
+    }
+    function created() {
+      let d = request.resource.data;
+      return d.size() == 1 && d.keys().hasOnly(counters()) && d.values().hasOnly([1]);
+    }
     function bump(k) {
-      return request.resource.data.diff(resource.data).affectedKeys() == [k].toSet()
+      return k in counters() && request.resource.data.diff(resource.data).affectedKeys() == [k].toSet()
         && request.resource.data[k] == resource.data.get(k, 0) + 1;
+    }
+    function bumped() {
+      return bump('guest') || bump('member') || bump('invite') || bump('inviteTap') || bump('inviteSaved');
     }
     match /stats/{day} {
       allow read: if isStaff();
-      allow create: if isToday(day)
-        && (request.resource.data == { 'guest': 1 } || (signedIn() && request.resource.data == { 'member': 1 }));
-      allow update: if isToday(day) && request.resource.data.keys().hasOnly(['guest', 'member'])
-        && (bump('guest') || (signedIn() && bump('member')));
+      allow create: if isToday(day) && created();
+      allow update: if isToday(day) && bumped();
     }
   }
 }
