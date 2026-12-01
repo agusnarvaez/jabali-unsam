@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/app';
-import { logout, onPlayer, type Player } from '../firebase/player';
+import { onPlayer, type Player } from '../firebase/player';
+import { openAccount } from '../ui/accountDialog';
 import { openAuth } from '../ui/authDialog';
 import { openContribute } from '../ui/contributeDialog';
 import { onControl } from '../ui/controls';
@@ -65,11 +66,11 @@ export class MenuScene extends Phaser.Scene {
       { icon: () => 'help', label: () => 'CÓMO JUGAR', action: () => this.toggleHelp() },
       ...(firebaseEnabled ? [{ icon: (): Icon => 'trophy', label: () => 'RANKING', action: () => this.scene.start('leaderboard') }] : []),
       {
-        icon: () => (this.player?.nickname ? 'logout' : 'user'),
-        label: () => (this.player?.nickname ? `SALIR (${this.player.nickname})` : 'INICIAR SESIÓN'),
+        icon: () => 'user',
+        label: () => (this.player?.nickname ? `MI CUENTA (${this.player.nickname})` : 'INICIAR SESIÓN'),
         action: () => {
           if (!firebaseEnabled) this.toast('Iniciar sesión no está disponible en esta versión');
-          else if (this.player?.nickname) void logout();
+          else if (this.player?.nickname) openAccount(); // linked accounts, UNSAM profile, SALIR
           else void openAuth(); // also asks for the nickname if the account has none yet
         },
       },

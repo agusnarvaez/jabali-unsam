@@ -3,8 +3,9 @@ import {
 } from 'firebase/firestore';
 import { db } from './app';
 import type { Player } from './player';
+import { schoolTag } from '../logic/unsam';
 
-export interface ScoreRow { uid: string; nickname: string; best: number; level: number }
+export interface ScoreRow { uid: string; nickname: string; best: number; level: number; tag?: string }
 
 /** Keeps only the player's best run. Returns the stored best and whether this run beat it. */
 export async function submitScore(p: Player, score: number, level: number) {
@@ -12,7 +13,8 @@ export async function submitScore(p: Player, score: number, level: number) {
   const prev = await getDoc(ref);
   const best = prev.exists() ? (prev.data().best as number) : -1;
   if (score <= best) return { best, record: false };
-  await setDoc(ref, { nickname: p.nickname, best: score, level, updatedAt: serverTimestamp() });
+  const tag = schoolTag(p.school);
+  await setDoc(ref, { nickname: p.nickname, best: score, level, updatedAt: serverTimestamp(), ...(tag ? { tag } : {}) });
   return { best: score, record: true };
 }
 

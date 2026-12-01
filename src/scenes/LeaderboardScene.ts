@@ -29,20 +29,21 @@ export class LeaderboardScene extends Phaser.Scene {
       if (!this.scene.isActive()) return;
       loading.destroy();
       if (!rows.length) this.add.text(width / 2, height / 2, '¡Todavía nadie! Sé el primero', textStyle(20)).setOrigin(0.5);
-      rows.forEach((r, i) => this.row(160 + i * 58, i + 1, r.nickname, r.best, r.level, r.uid === me?.uid));
+      rows.forEach((r, i) => this.row(160 + i * 58, i + 1, r.nickname, r.best, r.level, r.uid === me?.uid, r.tag));
       if (mine && mine.rank > TOP) {
         this.add.text(width / 2, 160 + TOP * 58, '···', textStyle(20)).setOrigin(0.5);
-        this.row(160 + (TOP + 1) * 58, mine.rank, mine.nickname, mine.best, mine.level, true);
+        this.row(160 + (TOP + 1) * 58, mine.rank, mine.nickname, mine.best, mine.level, true, mine.tag);
       }
     } catch {
       loading.setText('No se pudo cargar el ranking').setColor(COLORS.danger);
     }
   }
 
-  private row(y: number, rank: number, nick: string, best: number, level: number, mine: boolean) {
+  private row(y: number, rank: number, nick: string, best: number, level: number, mine: boolean, tag?: string) {
     const color = mine ? COLORS.accent : COLORS.fg;
     this.add.text(120, y, `${rank}.`, textStyle(22, color));
-    this.add.text(220, y, nick, textStyle(22, color));
+    const name = this.add.text(220, y, nick, textStyle(22, color));
+    if (tag) this.add.text(name.x + name.width + 14, y + 5, tag, textStyle(13, COLORS.accent)); // school, from the UNSAM profile
     this.add.text(this.scale.width - 300, y, `${best}`, textStyle(22, color)).setOrigin(1, 0);
     this.add.text(this.scale.width - 120, y, `N${level}`, textStyle(18, color)).setOrigin(1, 0);
   }
