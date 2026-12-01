@@ -128,8 +128,8 @@ jugadores y campeón de cada escuela, en `src/logic/rankingStats.ts`) y CARRERAS
 
 ## Roles y estadísticas
 
-Firestore guarda `roles/{uid}` (`admin` o `mod`) y `stats/{día}` (partidas por día de invitados y de logueados, sin datos
-personales). Los mods leen jugadores y estadísticas y borran puntajes o apodos; el admin además lee `contributors` y
+Firestore guarda `roles/{uid}` (`admin` o `mod`) y `stats/{día}` (partidas por día de invitados y de logueados, y
+cuántas veces un invitado vio, tocó y aprovechó GUARDAR MI PUNTAJE al perder; sin datos personales). Los mods leen jugadores y estadísticas y borran puntajes o apodos; el admin además lee `contributors` y
 nombra o saca mods. Todo se controla en `firestore.rules`.
 
 El primer admin se crea a mano una sola vez: en la consola de Firebase, Firestore, colección `roles`, documento con el
@@ -139,7 +139,7 @@ El panel está en `/admin.html` (con `pnpm dev`, http://localhost:5173/admin.htm
 - **Jugadores**: totales, cada jugador con su alta y su récord, y los botones BORRAR PUNTAJE y RESETEAR APODO (el jugador
   elige otro al volver a entrar).
 - **Ranking**: el top 50, con las mismas acciones.
-- **Actividad**: partidas por día de los últimos 30 días.
+- **Actividad**: partidas por día de los últimos 30 días, y la invitación a guardar el puntaje: vista, tocada y guardada.
 - **Comunidad**: cuántos jugadores tienen perfil UNSAM, por rol y por escuela.
 - **Contribuir** (sólo admin): los pedidos de SUMÁ CÓDIGO O ARTE y el comando para invitarlos.
 - **Mods** (sólo admin): nombrar mods por apodo y sacarlos.

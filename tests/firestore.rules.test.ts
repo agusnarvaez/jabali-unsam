@@ -189,6 +189,13 @@ describe('stats', () => {
     await assertFails(bump(guest(), 'guest', today(), 5));
     await assertFails(setDoc(doc(as('ana'), 'stats', today()), { guest: increment(1), member: increment(1) }, { merge: true }));
   });
+  it('counts the save-your-score invitation: shown and tapped by anyone, saved only with a login', async () => {
+    await assertSucceeds(bump(guest(), 'invite'));
+    await assertSucceeds(bump(guest(), 'inviteTap'));
+    await assertFails(bump(guest(), 'inviteSaved'));
+    await assertSucceeds(bump(as('ana'), 'inviteSaved'));
+    await assertFails(bump(guest(), 'invite', today(), 2));
+  });
   it('only staff reads the counters', async () => {
     await bump(guest(), 'guest');
     await assertFails(getDoc(doc(guest(), 'stats', today())));
