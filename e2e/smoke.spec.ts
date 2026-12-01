@@ -30,6 +30,14 @@ test('boots to the menu and plays', async ({ page, isMobile }) => {
   else await page.keyboard.press('ArrowUp');
   await expect.poll(overlay).toBe(null);
 
+  // The trap goes down first, from where the guard starts: after walking, a slow runner can leave him close enough to a
+  // tree that the trap's spot falls inside it, and dropTrap rightly refuses (that made this test flaky on CI).
+  if (isMobile) await page.getByRole('button', { name: 'Poner trampa' }).tap();
+  else await page.keyboard.press('e');
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__game.scene.getScene('game').s.traps.filter((t: any) => t.placed).length)) // eslint-disable-line @typescript-eslint/no-explicit-any
+    .toBe(1);
+
   // Holding a direction moves the guard continuously.
   const before = await guard(page);
   if (isMobile) await touchPad(page, 'pointerdown', [0.8, 0]);
@@ -38,12 +46,6 @@ test('boots to the menu and plays', async ({ page, isMobile }) => {
   await expect.poll(async () => (await guard(page)).x).toBeGreaterThan(before.x + 0.5);
   if (isMobile) await touchPad(page, 'pointerup');
   else await page.keyboard.up('ArrowRight');
-
-  if (isMobile) await page.getByRole('button', { name: 'Poner trampa' }).tap();
-  else await page.keyboard.press('e');
-  await expect
-    .poll(() => page.evaluate(() => (window as any).__game.scene.getScene('game').s.traps.filter((t: any) => t.placed).length)) // eslint-disable-line @typescript-eslint/no-explicit-any
-    .toBe(1);
 
   if (isMobile) {
     // A corner of the pad (or between two arrows) walks diagonally.
