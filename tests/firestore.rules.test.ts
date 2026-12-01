@@ -1,6 +1,6 @@
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, increment, serverTimestamp, setDoc, writeBatch, type Firestore,
+  collection, deleteDoc, doc, getDoc, getDocs, increment, query, serverTimestamp, setDoc, where, writeBatch, type Firestore,
 } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
@@ -193,5 +193,91 @@ describe('stats', () => {
     await bump(guest(), 'guest');
     await assertFails(getDoc(doc(guest(), 'stats', today())));
     await assertFails(getDoc(doc(as('ana'), 'stats', today())));
+  });
+});
+
+describe('linked accounts and UNSAM profile', () => {
+  // A Google sign-in, as Firebase puts it in the token. UNSAM accounts are Google Workspace.
+  const google = (uid: string, email: string) => env.authenticatedContext(uid, {
+    email, email_verified: true, firebase: { sign_in_provider: 'google.com', identities: { 'google.com': [uid] } },
+  } as never).firestore() as unknown as Firestore;
+  const ana = () => google('ana', 'ana@gmail.com');
+  const anaUnsam = () => google('anaU', 'ana@estudiantes.unsam.edu.ar');
+  const profile = (via: string, extra = {}) => ({ role: 'estudiante', school: 'ECyT', career: 'Ingeniería', year: 2024, via, ...extra });
+  // What linkAccount does: the player offers the link, the alias accepts and uses it up in one batch.
+  async function link(alias = anaUnsam(), aliasUid = 'anaU', unsam = true) {
+    await setDoc(doc(ana(), 'links', 'ana'), { alias: aliasUid });
+    const b = writeBatch(alias);
+    b.set(doc(alias, 'aliases', aliasUid), { player: 'ana', unsam });
+    b.delete(doc(alias, 'links', 'ana'));
+    return b.commit();
+  }
+  beforeEach(() => claim(ana(), 'ana', 'Ana'));
+
+  it('a second account becomes an alias and plays as the same player', async () => {
+    await assertSucceeds(link());
+    const alias = anaUnsam();
+    await assertSucceeds(getDoc(doc(alias, 'users', 'ana')));
+    await assertSucceeds(setDoc(doc(alias, 'scores', 'ana'), score(60, 2)));
+    await assertSucceeds(getDocs(query(collection(ana(), 'aliases'), where('player', '==', 'ana'))));
+  });
+  it('the link is single-use: after QUITAR the account cannot link itself again', async () => {
+    await setDoc(doc(ana(), 'links', 'ana'), { alias: 'anaU' });
+    await assertFails(setDoc(doc(anaUnsam(), 'aliases', 'anaU'), { player: 'ana', unsam: true })); // without using it up
+    await link();
+    await deleteDoc(doc(ana(), 'aliases', 'anaU'));
+    await assertFails(setDoc(doc(anaUnsam(), 'aliases', 'anaU'), { player: 'ana', unsam: true }));
+  });
+  it('no alias without the player asking for it, or onto somebody else', async () => {
+    await assertFails(setDoc(doc(anaUnsam(), 'aliases', 'anaU'), { player: 'ana', unsam: true }));
+    await setDoc(doc(ana(), 'links', 'ana'), { alias: 'otro' });
+    await assertFails(setDoc(doc(anaUnsam(), 'aliases', 'anaU'), { player: 'ana', unsam: true }));
+    await assertFails(setDoc(doc(as('bob'), 'links', 'ana'), { alias: 'bob' }));
+  });
+  it('unsam must match the account: a gmail cannot claim it, a UNSAM one cannot hide it', async () => {
+    await assertFails(link(google('anaG2', 'ana2@gmail.com'), 'anaG2', true));
+    await assertFails(link(anaUnsam(), 'anaU', false));
+    await assertFails(link(google('evil', 'x@unsam.edu.ar.evil.com'), 'evil', true));
+  });
+  it('an account that already has its own player cannot become an alias', async () => {
+    await claim(as('bob'), 'bob', 'Bob');
+    await assertFails(link(as('bob'), 'bob', false));
+  });
+  it('the UNSAM profile needs a verified UNSAM account', async () => {
+    await assertFails(setDoc(doc(ana(), 'profiles', 'ana'), profile('ana')));
+    await link();
+    await assertSucceeds(setDoc(doc(ana(), 'profiles', 'ana'), profile('anaU')));
+    await assertFails(setDoc(doc(as('bob'), 'profiles', 'bob'), profile('anaU'))); // borrowing somebody's alias
+    await assertFails(getDoc(doc(as('bob'), 'profiles', 'ana')));
+  });
+  it('signed in with the UNSAM account itself, no alias needed', async () => {
+    const u = google('uni', 'uni@unsam.edu.ar');
+    await claim(u, 'uni', 'Uni');
+    await assertSucceeds(setDoc(doc(u, 'profiles', 'uni'), profile('uni', { role: 'docente', school: 'EH' })));
+  });
+  it('rejects values off the lists', async () => {
+    await link();
+    const db = ana();
+    await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { role: 'rector' })));
+    await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { school: 'Harvard' })));
+    await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { career: 'x'.repeat(61) })));
+    await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { year: 3000 })));
+    await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { email: 'ana@gmail.com' })));
+  });
+  it('the ranking tag must be the profile school, and follows it without a new record', async () => {
+    await link();
+    const db = ana();
+    await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), tag: 'ECyT' })); // no profile yet
+    await setDoc(doc(db, 'profiles', 'ana'), profile('anaU'));
+    await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), tag: 'EH' }));
+    await assertSucceeds(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), tag: 'ECyT' }));
+    await setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { school: 'EH' }));
+    await assertSucceeds(setDoc(doc(db, 'scores', 'ana'), { tag: 'EH' }, { merge: true }));
+    await assertFails(setDoc(doc(db, 'scores', 'ana'), { tag: 'EH', best: 9999 }, { merge: true }));
+  });
+  it('an alias of the admin is the admin', async () => {
+    await seedRole('ana', 'admin');
+    await link();
+    await assertSucceeds(getDocs(collection(anaUnsam(), 'contributors')));
   });
 });
