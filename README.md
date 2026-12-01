@@ -60,7 +60,7 @@ tren en las vías y con el Tornabús. Reglas completas en `docs/GDD.md`; recorri
 | Comando | Qué cubre |
 |---|---|
 | `pnpm test` | Reglas del juego (`src/logic`): física, tacle, trampas, puntos, reloj, zonas y salidas, vehículos |
-| `pnpm test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso |
+| `pnpm test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso, roles, contador de partidas |
 | `pnpm test:e2e` | Playwright: carga, menú, jugar, mover, poner trampa y CONFIGURACIÓN en desktop y en un Pixel 7 |
 | `pnpm check:docs` | Que la documentación no nombre archivos o funciones que ya no existen, y que cada zona esté en `docs/niveles.md` |
 | `pnpm prepush` | Tipos + lint + tests + documentación |
@@ -108,6 +108,15 @@ Los pedidos del botón SUMÁ CÓDIGO O ARTE quedan en Firestore (`contributors`)
 node scripts/contributors.mjs
 node scripts/contributors.mjs usuario-de-github
 ```
+
+## Roles y estadísticas
+
+Firestore guarda `roles/{uid}` (`admin` o `mod`) y `stats/{día}` (partidas por día de invitados y de logueados, sin datos
+personales). Los mods leen jugadores y estadísticas y borran puntajes o apodos; el admin además lee `contributors` y
+nombra o saca mods. Todo se controla en `firestore.rules`.
+
+El primer admin se crea a mano una sola vez: en la consola de Firebase, Firestore, colección `roles`, documento con el
+UID del usuario (Authentication, Usuarios) y el campo `role` = `admin`. Desde el cliente nadie puede crear un admin.
 
 ## Publicarlo (una sola vez)
 

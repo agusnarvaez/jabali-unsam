@@ -7,6 +7,19 @@ service cloud.firestore {
     function userDoc(uid) { return /databases/$(database)/documents/users/$(uid); }
     function nickDoc(n) { return /databases/$(database)/documents/nicknames/$(n.lower()); }
 
+    // roles/{uid} -> { role: 'admin' | 'mod' }. The first admin is created by hand in the Firebase console; from the
+    // admin panel an admin names or removes mods, never admins. Staff (admin or mod) moderates players and the ranking.
+    function roleDoc() { return /databases/$(database)/documents/roles/$(request.auth.uid); }
+    function hasRole(roles) { return signedIn() && exists(roleDoc()) && get(roleDoc()).data.role in roles; }
+    function isAdmin() { return hasRole(['admin']); }
+    function isStaff() { return hasRole(['admin', 'mod']); }
+
+    match /roles/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isAdmin() && request.resource.data == { 'role': 'mod' };
+      allow delete: if isAdmin() && resource.data.role == 'mod';
+    }
+
     // nicknames/{lowercase} -> { uid }: one per user, create-only, created together with users/{uid}.
     match /nicknames/{nick} {
       allow read: if true;
@@ -15,10 +28,12 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && !exists(userDoc(request.auth.uid))
         && getAfter(userDoc(request.auth.uid)).data.nickname.lower() == nick;
+      allow delete: if isStaff(); // resetting an offensive nickname: the player picks a new one on the next login
     }
 
     match /users/{uid} {
-      allow read: if isOwner(uid);
+      allow read: if isOwner(uid) || isStaff();
+      allow delete: if isStaff();
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['nickname', 'createdAt'])
         && validNick(request.resource.data.nickname)
@@ -43,17 +58,36 @@ service cloud.firestore {
       allow update: if isOwner(uid) && validScore(uid)
         && request.resource.data.best > resource.data.best
         && request.time > resource.data.updatedAt + duration.value(10, 's');
+      allow delete: if isStaff(); // a fake score
     }
 
     // contributors/{uid}: request to join the GitHub repo (COLABORAR button), one per player. Nobody but the owner of
     // the request reads it from the game; the repo owner lists and invites them with scripts/contributors.mjs.
     function validGithub(g) { return g is string && g.size() <= 39 && g.matches('^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$'); }
     match /contributors/{uid} {
-      allow read: if isOwner(uid);
+      allow read: if isOwner(uid) || isAdmin();
       allow create, update: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['github', 'createdAt'])
         && validGithub(request.resource.data.github)
         && request.resource.data.createdAt == request.time;
+    }
+
+    // stats/{day} -> { guest, member }: games played per day, no personal data. The id is the day in Argentina (UTC-3)
+    // as days since 1970, and only today's can be written. Each game adds exactly 1 to one counter; member needs a login.
+    // ponytail: anyone can inflate the counters one by one; App Check (GDD) if that ever matters.
+    function isToday(day) {
+      return day.matches('^[0-9]+$') && int(day) == math.floor((request.time.toMillis() - 10800000) / 86400000);
+    }
+    function bump(k) {
+      return request.resource.data.diff(resource.data).affectedKeys() == [k].toSet()
+        && request.resource.data[k] == resource.data.get(k, 0) + 1;
+    }
+    match /stats/{day} {
+      allow read: if isStaff();
+      allow create: if isToday(day)
+        && (request.resource.data == { 'guest': 1 } || (signedIn() && request.resource.data == { 'member': 1 }));
+      allow update: if isToday(day) && request.resource.data.keys().hasOnly(['guest', 'member'])
+        && (bump('guest') || (signedIn() && bump('member')));
     }
   }
 }

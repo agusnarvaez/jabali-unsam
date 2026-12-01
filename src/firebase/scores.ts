@@ -1,5 +1,5 @@
 import {
-  collection, doc, getCountFromServer, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, where,
+  collection, doc, getCountFromServer, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc, where,
 } from 'firebase/firestore';
 import { db } from './app';
 import type { Player } from './player';
@@ -27,4 +27,12 @@ export async function myRank(uid: string): Promise<ScoreRow & { rank: number } |
   const row = { uid, ...(mine.data() as Omit<ScoreRow, 'uid'>) };
   const better = await getCountFromServer(query(collection(db!, 'scores'), where('best', '>', row.best)));
   return { ...row, rank: better.data().count + 1 };
+}
+
+/** stats/{day}: the day in Argentina (UTC-3) as days since 1970, same as isToday in firestore.rules. */
+export const statsDay = (ms = Date.now()) => String(Math.floor((ms - 3 * 3600_000) / 86_400_000));
+
+/** Counts a finished game for the admin panel (no personal data). Never throws: offline it just isn't counted. */
+export function countPlay(signedIn: boolean) {
+  setDoc(doc(db!, 'stats', statsDay()), { [signedIn ? 'member' : 'guest']: increment(1) }, { merge: true }).catch(() => {});
 }
