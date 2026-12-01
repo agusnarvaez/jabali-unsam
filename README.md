@@ -69,7 +69,7 @@ tren en las vías y con el Tornabús. Reglas completas en `docs/GDD.md`; recorri
 
 - `pre-commit`: tipos, lint, tests del juego y documentación.
 - `pre-push`: no deja pushear directo a `main` ni a `dev` (se cambian sólo con PRs hacia `dev`); corre lo mismo que
-  el commit, y las reglas de Firestore si las cambiaste (necesita Java y `firebase-tools`).
+  el commit (salvo que suba exactamente lo que el pre-commit ya revisó), y las reglas de Firestore si las cambiaste (necesita Java y `firebase-tools`).
 
 Si un hook falla, se arregla la causa; no se saltea con `--no-verify`. El CI (`.github/workflows/ci.yml`) corre todo
 lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y en cada push a `main` y `dev`.

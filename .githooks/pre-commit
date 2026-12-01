@@ -6,4 +6,8 @@ echo "pre-commit:"
 "$here/run-step" "tipos" typecheck &&
 "$here/run-step" "lint" lint &&
 "$here/run-step" "tests del juego" test &&
-"$here/run-step" "documentación" check:docs
+"$here/run-step" "documentación" check:docs || exit 1
+# Remember what passed, so pre-push can skip the same checks. Only when the checks saw exactly what gets committed:
+# no unstaged edits and no untracked files (both were checked but don't go into the commit).
+mark=$(git rev-parse --git-path checked-tree)
+if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then git write-tree >"$mark"; else rm -f "$mark"; fi
