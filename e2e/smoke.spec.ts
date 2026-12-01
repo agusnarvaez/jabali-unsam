@@ -3,6 +3,13 @@ import { expect, test, type Page } from '@playwright/test';
 // Reads the live game through the dev-only window.__game hook.
 const activeScene = (page: Page) =>
   page.evaluate(() => (window as any).__game.scene.getScenes(true).map((s: any) => s.scene.key)[0]); // eslint-disable-line @typescript-eslint/no-explicit-any
+// The touch D-pad is one area (controls.ts): a finger at the centre of an arrow, or between two, picks the direction.
+const touchPad = (page: Page, type: 'pointerdown' | 'pointerup', at: [number, number] = [0, 0]) =>
+  page.evaluate(([type, fx, fy]) => {
+    const pad = document.querySelector('#controls .dpad')!, r = pad.getBoundingClientRect();
+    pad.dispatchEvent(new PointerEvent(type as string, { bubbles: true, cancelable: true, pointerId: 1,
+      clientX: r.left + r.width * (0.5 + (fx as number) / 2), clientY: r.top + r.height * (0.5 + (fy as number) / 2) }));
+  }, [type, ...at] as const);
 const guard = (page: Page) =>
   page.evaluate(() => (window as any).__game.scene.getScene('game').s.guard); // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -19,18 +26,17 @@ test('boots to the menu and plays', async ({ page, isMobile }) => {
   // Any input dismisses the zone intro card.
   const overlay = () => page.evaluate(() => (window as any).__game.scene.getScene('game').overlay?.name ?? null); // eslint-disable-line @typescript-eslint/no-explicit-any
   await expect.poll(overlay).toBe('intro');
-  if (isMobile) await page.getByRole('button', { name: 'Arriba' }).tap();
+  if (isMobile) { await touchPad(page, 'pointerdown', [0, -0.8]); await touchPad(page, 'pointerup'); }
   else await page.keyboard.press('ArrowUp');
   await expect.poll(overlay).toBe(null);
 
   // Holding a direction moves the guard continuously.
   const before = await guard(page);
-  const right = page.getByRole('button', { name: 'Derecha' });
-  if (isMobile) await right.dispatchEvent('pointerdown', { pointerId: 1 });
+  if (isMobile) await touchPad(page, 'pointerdown', [0.8, 0]);
   else await page.keyboard.down('ArrowRight');
   // Held until he has moved: on a slow CI runner the first game frames can take most of a fixed wait.
   await expect.poll(async () => (await guard(page)).x).toBeGreaterThan(before.x + 0.5);
-  if (isMobile) await right.dispatchEvent('pointerup', { pointerId: 1 });
+  if (isMobile) await touchPad(page, 'pointerup');
   else await page.keyboard.up('ArrowRight');
 
   if (isMobile) await page.getByRole('button', { name: 'Poner trampa' }).tap();
@@ -38,6 +44,15 @@ test('boots to the menu and plays', async ({ page, isMobile }) => {
   await expect
     .poll(() => page.evaluate(() => (window as any).__game.scene.getScene('game').s.traps.filter((t: any) => t.placed).length)) // eslint-disable-line @typescript-eslint/no-explicit-any
     .toBe(1);
+
+  if (isMobile) {
+    // A corner of the pad (or between two arrows) walks diagonally.
+    const from = await guard(page);
+    await touchPad(page, 'pointerdown', [-0.9, -0.9]);
+    await expect.poll(async () => (await guard(page)).x).toBeLessThan(from.x - 0.3);
+    await touchPad(page, 'pointerup');
+    expect((await guard(page)).y).toBeLessThan(from.y);
+  }
 
   expect(errors).toEqual([]);
 });
