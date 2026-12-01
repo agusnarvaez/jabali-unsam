@@ -1,5 +1,6 @@
 import { cleanGithub, getAccessRequest, requestAccess } from '../firebase/contributors';
 import { openAuth } from './authDialog';
+import { busy } from './busy';
 
 const dialog = document.querySelector<HTMLDialogElement>('#contribute')!;
 const form = document.querySelector<HTMLFormElement>('#contribute-form')!;
@@ -32,7 +33,7 @@ form.onsubmit = async (e) => {
   send.disabled = true;
   try {
     input.value = cleanGithub(input.value);
-    await requestAccess(uid, input.value);
+    await busy(send, () => requestAccess(uid, input.value));
     say('¡Listo! Cuando te invitemos te llega un mail de GitHub para aceptar.');
   } catch (err) {
     const denied = (err as { code?: string }).code === 'permission-denied';
