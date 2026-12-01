@@ -1,5 +1,7 @@
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, serverTimestamp, setDoc, writeBatch, type Firestore } from 'firebase/firestore';
+import {
+  collection, deleteDoc, doc, getDoc, getDocs, increment, serverTimestamp, setDoc, writeBatch, type Firestore,
+} from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 
@@ -13,6 +15,9 @@ function claim(db: Firestore, uid: string, nickname: string) {
   b.set(doc(db, 'users', uid), { nickname, createdAt: serverTimestamp() });
   return b.commit();
 }
+/** Gives `uid` a role, as the first admin is created by hand in the console. */
+const seedRole = (uid: string, role: string) =>
+  env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'roles', uid), { role }));
 const score = (best: number, level: number, nickname = 'Ana') => ({ nickname, best, level, updatedAt: serverTimestamp() });
 
 beforeAll(async () => {
@@ -94,5 +99,99 @@ describe('contributors', () => {
     for (const bad of ['', '-ana', 'ana-', 'a--b', 'con espacio', 'ana_dev', 'a'.repeat(40)])
       await assertFails(setDoc(doc(db, 'contributors', 'ana'), request(bad)));
     await assertFails(setDoc(doc(db, 'contributors', 'ana'), { ...request('ana'), invited: true }));
+  });
+});
+
+describe('roles', () => {
+  beforeEach(async () => {
+    await seedRole('jefa', 'admin');
+    await seedRole('mod', 'mod');
+  });
+
+  it('nobody gives themselves a role', async () => {
+    await assertFails(setDoc(doc(as('ana'), 'roles', 'ana'), { role: 'admin' }));
+    await assertFails(setDoc(doc(as('ana'), 'roles', 'ana'), { role: 'mod' }));
+    await assertFails(setDoc(doc(as('mod'), 'roles', 'ana'), { role: 'mod' })); // a mod does not name mods
+  });
+  it('the admin names and removes mods, never admins', async () => {
+    const db = as('jefa');
+    await assertSucceeds(setDoc(doc(db, 'roles', 'ana'), { role: 'mod' }));
+    await assertSucceeds(getDocs(collection(db, 'roles')));
+    await assertSucceeds(deleteDoc(doc(db, 'roles', 'ana')));
+    await assertFails(setDoc(doc(db, 'roles', 'ana'), { role: 'admin' }));
+    await assertFails(setDoc(doc(db, 'roles', 'ana'), { role: 'mod', extra: true }));
+    await assertFails(setDoc(doc(db, 'roles', 'mod'), { role: 'admin' })); // no promoting either
+    await assertFails(deleteDoc(doc(db, 'roles', 'jefa')));
+  });
+  it('a player reads only their own role', async () => {
+    await assertSucceeds(getDoc(doc(as('mod'), 'roles', 'mod')));
+    await assertFails(getDocs(collection(as('mod'), 'roles')));
+    await assertFails(getDoc(doc(as('ana'), 'roles', 'jefa')));
+  });
+});
+
+describe('moderation', () => {
+  beforeEach(async () => {
+    await seedRole('jefa', 'admin');
+    await seedRole('mod', 'mod');
+    await claim(as('ana'), 'ana', 'Ana');
+    await setDoc(doc(as('ana'), 'scores', 'ana'), score(60, 2));
+    await setDoc(doc(as('ana'), 'contributors', 'ana'), { github: 'ana-dev', createdAt: serverTimestamp() });
+  });
+
+  it('players do not read or delete each other', async () => {
+    const db = as('bob');
+    await assertFails(getDocs(collection(db, 'users')));
+    await assertFails(getDoc(doc(db, 'users', 'ana')));
+    await assertFails(deleteDoc(doc(db, 'scores', 'ana')));
+    await assertFails(deleteDoc(doc(db, 'users', 'ana')));
+    await assertFails(deleteDoc(doc(db, 'nicknames', 'ana')));
+    await assertFails(getDocs(collection(db, 'contributors')));
+  });
+  it('a mod lists players and deletes a fake score, but does not see access requests', async () => {
+    const db = as('mod');
+    await assertSucceeds(getDocs(collection(db, 'users')));
+    await assertSucceeds(deleteDoc(doc(db, 'scores', 'ana')));
+    await assertFails(getDocs(collection(db, 'contributors')));
+  });
+  it('the admin lists access requests', async () => {
+    await assertSucceeds(getDocs(collection(as('jefa'), 'contributors')));
+  });
+  it('after a nickname reset the player claims a new one', async () => {
+    const db = as('mod'), b = writeBatch(db);
+    for (const [c, id] of [['users', 'ana'], ['nicknames', 'ana'], ['scores', 'ana']]) b.delete(doc(db, c, id));
+    await assertSucceeds(b.commit());
+    await assertSucceeds(claim(as('ana'), 'ana', 'Ana2'));
+  });
+});
+
+describe('stats', () => {
+  // Same day id as the rules and countPlay: days since 1970 in Argentina (UTC-3).
+  const today = () => String(Math.floor((Date.now() - 3 * 3600_000) / 86_400_000));
+  const bump = (db: Firestore, field: string, day = today(), by = 1) =>
+    setDoc(doc(db, 'stats', day), { [field]: increment(by) }, { merge: true });
+
+  it('guests and players add one game each', async () => {
+    await assertSucceeds(bump(guest(), 'guest'));
+    await assertSucceeds(bump(guest(), 'guest'));
+    await assertSucceeds(bump(as('ana'), 'member'));
+    await seedRole('mod', 'mod');
+    const snap = await getDoc(doc(as('mod'), 'stats', today()));
+    if (snap.data()?.guest !== 2 || snap.data()?.member !== 1) throw new Error(JSON.stringify(snap.data()));
+  });
+  it('rejects member without login, other days, other fields and jumps', async () => {
+    await assertFails(bump(guest(), 'member'));
+    await assertFails(bump(guest(), 'guest', String(Number(today()) - 1)));
+    await assertFails(bump(guest(), 'guest', String(Number(today()) + 1)));
+    await assertFails(bump(guest(), 'otro'));
+    await assertFails(bump(guest(), 'guest', today(), 2));
+    await bump(guest(), 'guest');
+    await assertFails(bump(guest(), 'guest', today(), 5));
+    await assertFails(setDoc(doc(as('ana'), 'stats', today()), { guest: increment(1), member: increment(1) }, { merge: true }));
+  });
+  it('only staff reads the counters', async () => {
+    await bump(guest(), 'guest');
+    await assertFails(getDoc(doc(guest(), 'stats', today())));
+    await assertFails(getDoc(doc(as('ana'), 'stats', today())));
   });
 });

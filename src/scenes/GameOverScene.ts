@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/app';
 import { getPlayer, type Player } from '../firebase/player';
-import { submitScore } from '../firebase/scores';
+import { countPlay, submitScore } from '../firebase/scores';
 import { openAuth } from '../ui/authDialog';
 import { onControl } from '../ui/controls';
 import { COLORS, hechoKey, loadHecho, textButton, textStyle, wholeArt } from './ui';
@@ -35,6 +35,7 @@ export class GameOverScene extends Phaser.Scene {
       }
     };
 
+    if (firebaseEnabled) countPlay(!!getPlayer());
     if (firebaseEnabled && score > 0) {
       const p = getPlayer();
       if (p?.nickname) void save(p);
