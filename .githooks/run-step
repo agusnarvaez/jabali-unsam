@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs one check quietly: prints a single line, and the full output only if it fails.
+# Usage: run-step <name> <package.json script> — a script this branch doesn't have yet is skipped (older branches share these hooks).
+name="$1"; script="$2"
+if ! node -e "process.exit(require('./package.json').scripts?.[process.argv[1]] ? 0 : 1)" "$script"; then
+  echo "  --  $name (esta rama no tiene \"$script\")"
+  exit 0
+fi
+log=$(mktemp)
+if pnpm run -s "$script" >"$log" 2>&1; then
+  echo "  ok  $name"
+  rm -f "$log"
+else
+  echo "  FALLÓ  $name"
+  cat "$log"
+  rm -f "$log"
+  exit 1
+fi

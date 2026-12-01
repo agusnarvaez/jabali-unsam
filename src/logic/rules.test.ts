@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CATCH_POINTS, CHARGE_WINDUP, DIVE_TIME, LAND_TIME, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, MAX_TRAPS, POWERUP_EVERY,
-  POWERUP_TTL, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS, RUN_OVER_STUN, VEHICLES,
+  CATCH_POINTS, CHARGE_WINDUP, DIVE_TIME, LAND_TIME, CLOCK_START, COMBO_MAX, GUARD_SPEED, LIVES, MATE_SECONDS, POWERUP_EVERY,
+  POWERUP_TTL, ROWS, SCORE_CAP_FACTOR, SPAWN_MIN_DISTANCE, STEP, TRAPS, RUN_OVER_STUN, VEHICLES,
 } from '../config';
-import { BOUNDS, OPPOSITE, dist, edgeSpot, gap, inBounds, type Obstacle } from './board';
+import { BOUNDS, OPPOSITE, clearance, dist, edgeSpot, gap, inBounds, onMainGround, type Obstacle } from './board';
 import { seeded } from './rng';
 import { CAMPUS } from '../story';
-import { dropTrap, leaveZone, makeEnemy, newGame, step, tackle, trapsLeft, type GameEvent, type GameState } from './rules';
+import { doorSpot, dropTrap, leaveZone, makeEnemy, newGame, step, tackle, trapsLeft, type GameEvent, type GameState } from './rules';
 
 const rng = () => seeded(42);
 /** A level-1 game on an empty board (no zone obstacles), guard in the middle, so each test sets up its own scene. */
@@ -189,7 +189,7 @@ describe('traps', () => {
     expect(dropTrap(s)).toEqual([]);
   });
 
-  it('catches an enemy that walks in and returns to stock', () => {
+  it('catches an enemy that walks in, and then that trap is spent for the level', () => {
     const r = rng();
     const s = game(r);
     s.guard = { ...s.guard, x: 2, y: 6.5 };
@@ -203,7 +203,7 @@ describe('traps', () => {
     s.guard.y = BOUNDS.minY;
     const ev = run(s, 5, NONE, r);
     expect(ev).toContainEqual(expect.objectContaining({ type: 'catch', by: 'trap' }));
-    expect(trapsLeft(s)).toBe(TRAPS);
+    expect(trapsLeft(s)).toBe(TRAPS - 1);
   });
 });
 
@@ -248,7 +248,7 @@ describe('animals', () => {
     expect(grazed.size).toBeGreaterThanOrEqual(6);
   });
 
-  it('a cornered jabalí winds up, charges, knocks the guard down, then is tired', () => {
+  it('a cornered jabalí winds up, charges, knocks the guard down (a heart), then is tired', () => {
     const r = rng();
     const s = game(r);
     s.guard = { ...s.guard, x: BOUNDS.maxX - 1.5, y: 6.5 };
@@ -260,7 +260,21 @@ describe('animals', () => {
     expect(types(ev)).toContain('guardHit');
     expect(types(ev)).not.toContain('catch');
     expect(s.guard.stun).toBeGreaterThan(0);
+    expect(s.lives).toBe(LIVES - 1);
     expect(s.enemies[0].mode).toBe('tired');
+  });
+
+  it('a charge goes through an invulnerable guard (dev key V)', () => {
+    const r = rng();
+    const s = game(r);
+    s.invulnerable = true;
+    s.guard = { ...s.guard, x: BOUNDS.maxX - 1.5, y: 6.5 };
+    s.enemies = [makeEnemy(0, 'jabali', { x: BOUNDS.maxX, y: 6.5 })];
+    keepLevelAlive(s);
+    s.enemies[1].x = BOUNDS.minX;
+    expect(types(run(s, CHARGE_WINDUP + 0.4, NONE, r))).not.toContain('guardHit');
+    expect(s.guard.stun).toBe(0);
+    expect(s.lives).toBe(LIVES);
   });
 });
 
@@ -276,6 +290,24 @@ describe('clock and lives', () => {
     expect(lives(run(s, CLOCK_START, NONE, r))).toEqual(['gameOver']);
     expect(s.over).toBe(true);
     expect(step(s, NONE, STEP, r)).toEqual([]);
+  });
+
+  it('every hit costs a heart and the last one ends the game, but not while he is still down', () => {
+    const r = rng();
+    const s = game(r);
+    s.enemies = [];
+    const charge = () => {
+      s.enemies = [{ ...makeEnemy(0, 'jabali', { x: s.guard.x + 0.3, y: s.guard.y }), mode: 'charge', timer: 1 }];
+      return types(step(s, NONE, STEP, r));
+    };
+    expect(charge()).toContain('guardHit');
+    expect(charge()).not.toContain('guardHit'); // still knocked down
+    for (let i = 1; i < LIVES; i++) {
+      s.guard.stun = 0;
+      expect(charge()).toContain('guardHit');
+    }
+    expect(s.lives).toBe(0);
+    expect(s.over).toBe(true);
   });
 });
 
@@ -295,20 +327,22 @@ describe('power-ups', () => {
     expect(s.clock).toBeCloseTo(50 + MATE_SECONDS - STEP);
   });
 
-  it('credencial gives an extra trap up to the max, reset next level', () => {
+  it('credencial re-arms a spent trap, never more than the level has; a new level brings them all back', () => {
     const r = rng();
     const s = game(r);
     s.enemies = [];
     keepLevelAlive(s, 0);
-    for (let i = 0; i < MAX_TRAPS + 2; i++) {
-      s.powerUp = { kind: 'credencial', x: s.guard.x, y: s.guard.y, ttl: 10 };
-      step(s, NONE, STEP, r);
-    }
-    expect(s.traps).toHaveLength(MAX_TRAPS);
+    const credencial = () => { s.powerUp = { kind: 'credencial', x: s.guard.x, y: s.guard.y, ttl: 10 }; step(s, NONE, STEP, r); };
+    credencial();
+    expect(trapsLeft(s)).toBe(TRAPS); // nothing spent: nothing to give
+    s.traps[0].used = s.traps[1].used = true;
+    credencial();
+    expect(trapsLeft(s)).toBe(TRAPS - 1);
+    expect(s.traps).toHaveLength(TRAPS);
     Object.assign(s.enemies[0], { x: s.guard.x + 0.5, y: s.guard.y });
     dive(s, r, STEP); // catches the only jabalí
     leaveZone(s, r); // on to level 2
-    expect(s.traps).toHaveLength(TRAPS);
+    expect(trapsLeft(s)).toBe(TRAPS);
   });
 });
 
@@ -379,6 +413,24 @@ describe('obstacles', () => {
     }
   });
 
+  it('sliding along an arena never makes anyone jump (Tornavía: the guard hopped past trees and got stuck at the edge)', () => {
+    const s = newGame(rng());
+    s.enemies = [];
+    const g = s.guard;
+    for (let x = 0.5; x < 15; x += 0.5)
+      for (let y = 1.5; y < 12; y += 0.5)
+        for (let a = 0; a < 8; a++) {
+          Object.assign(g, { x, y, vx: 0, vy: 0, stun: 0, dive: 0, land: 0, crouch: 0 });
+          if (clearance(g, s.obstacles) < 0) continue;
+          const dir = { x: Math.cos((a * Math.PI) / 4), y: Math.sin((a * Math.PI) / 4) };
+          for (let t = 0; t < 1.5; t += STEP) {
+            const from = { x: g.x, y: g.y };
+            step(s, dir, STEP, rng());
+            expect(dist(from, g)).toBeLessThan(GUARD_SPEED * STEP * 2); // walking speed, give or take a slide
+          }
+        }
+  });
+
   it('traps cannot go inside one', () => {
     const r = rng();
     const s = game(r);
@@ -404,7 +456,25 @@ describe('drawn zones', () => {
         }
         expect(s.obstacles.length).toBeGreaterThan(0);
         for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.2);
+        for (const b of [s.guard, ...s.enemies]) expect(onMainGround(b, s.obstacles)).toBe(true); // nobody in a walled-off nook
       }
+  });
+
+  it('nooks walled off by the drawing are not main ground; the ways in and out are', () => {
+    const tda = CAMPUS.find((z) => z.name === 'TDA y TICA')!.obstacles;
+    expect(clearance({ x: 3.2, y: 3.6 }, tda)).toBeGreaterThan(0.2); // free, but boxed in by a planter, a lamp and bollards
+    expect(onMainGround({ x: 3.2, y: 3.6 }, tda)).toBe(false);
+    const tornavia = CAMPUS[0].obstacles; // the ring hugs the grass: no room on the roof behind the bushes at its edge
+    for (const p of [{ x: 4.71, y: 11.55 }, { x: 10.7, y: 11.4 }, { x: 12.86, y: 10.7 }]) expect(clearance(p, tornavia)).toBeLessThan(0);
+    for (const [i, zone] of CAMPUS.entries()) {
+      const s = newGame(seeded(i));
+      s.level = i + 1;
+      s.obstacles = zone.obstacles;
+      for (const side of ['left', 'right', 'up', 'down'] as const) {
+        const door = doorSpot(s, side);
+        if (door) expect(onMainGround(door, s.obstacles)).toBe(true);
+      }
+    }
   });
 });
 
@@ -420,6 +490,26 @@ describe('walking across the campus', () => {
       }
       expect(edgeSpot(s.exit, s.obstacles)).not.toBeNull();
       if (level > 1) for (const o of s.obstacles) expect(gap(o, s.guard)).toBeGreaterThan(0.2); // came in on free ground
+    }
+  });
+
+  it('zones with a drawn path are entered and left on it', () => {
+    for (let level = 1; level <= CAMPUS.length; level++) {
+      const { entry, exit } = CAMPUS[level - 1];
+      if (!entry && !exit) continue;
+      const s = newGame(seeded(level)); // level 1: the game starts there
+      if (level > 1) {
+        s.level = level - 1;
+        s.enemies = [];
+        s.cleared = true;
+        leaveZone(s, seeded(level));
+      }
+      const along = (side: string, p: { x: number; y: number }) => (side === 'up' || side === 'down' ? p.x : p.y);
+      if (entry) expect(Math.abs(along(entry.side, s.guard) - entry.at)).toBeLessThan(0.5);
+      if (exit) {
+        expect(s.exit).toBe(exit.side);
+        expect(Math.abs(along(exit.side, doorSpot(s, exit.side)!) - exit.at)).toBeLessThan(0.5);
+      }
     }
   });
 
@@ -472,6 +562,7 @@ describe('vehicles', () => {
     s.guard.y = 9;
     const ev = run(s, 4, NONE, r);
     expect(types(ev)).toContain('runOver');
+    expect(s.lives).toBe(LIVES - 1);
     expect(Math.abs(s.guard.y - 9)).toBeGreaterThan(0.9);
     expect(RUN_OVER_STUN).toBeGreaterThan(1);
   });
@@ -488,5 +579,21 @@ describe('vehicles', () => {
       if (!v) break;
       for (const e of s.enemies) if (Math.abs(e.x - v.x) < v.length / 2) expect(Math.abs(e.y - v.y)).toBeGreaterThan(0.6);
     }
+  });
+
+  it('a march comes down a street (up or down), knocks the guard aside and costs a heart', () => {
+    const r = rng();
+    const s = onTracks(r);
+    s.lanes = [{ kind: 'march', x: 7 }];
+    Object.assign(s.guard, { x: 7, y: 6 });
+    expect(types(step(s, NONE, STEP, r))).toContain('vehicleWarn');
+    const v = s.vehicle!;
+    expect(v.vertical).toBe(true);
+    expect(v.x).toBe(7);
+    expect(v.y < 0 || v.y > ROWS).toBe(true); // starts off the board, at the top or the bottom
+    const ev = run(s, VEHICLES.march.warn + 8, NONE, r);
+    expect(types(ev)).toContain('runOver');
+    expect(s.lives).toBe(LIVES - 1);
+    expect(Math.abs(s.guard.x - 7)).toBeGreaterThan(0.9); // pushed off the street, sideways
   });
 });

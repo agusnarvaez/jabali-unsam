@@ -1,0 +1,9 @@
+# Keeps the SHA-pinned actions in ci.yml up to date (it bumps the SHA and the version comment).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }

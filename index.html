@@ -11,11 +11,22 @@
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Press+Start+2P&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <main id="game"></main>
+
+    <!-- Memories of the story in the side bands of wide screens (style.css hides them when there is no room).
+         The photos come from art/polaroid-N.png (scripts/import-art.mjs); until one exists it shows "not developed yet". -->
+    <aside class="polaroids left" aria-hidden="true">
+      <figure class="polaroid"><div class="foto" style="--foto: url(/assets/polaroid-1.webp)"></div><figcaption>Primer avistaje, junto al arroyo.</figcaption></figure>
+      <figure class="polaroid"><div class="foto" style="--foto: url(/assets/polaroid-3.webp)"></div><figcaption>Lo buscamos por todo el campus.</figcaption></figure>
+    </aside>
+    <aside class="polaroids right" aria-hidden="true">
+      <figure class="polaroid"><div class="foto" style="--foto: url(/assets/polaroid-2.webp)"></div><figcaption>Selfie del turno. Mirá quién se coló.</figcaption></figure>
+      <figure class="polaroid"><div class="foto" style="--foto: url(/assets/polaroid-4.webp)"></div><figcaption>Fin del turno: tregua.</figcaption></figure>
+    </aside>
 
     <div id="controls" aria-label="Controles táctiles">
       <div class="dpad">
@@ -26,31 +37,48 @@
       </div>
       <div class="actions">
         <button class="trap" data-dir="trap" aria-label="Poner trampa">TRAMPA</button>
-        <button class="tackle" data-dir="tackle" aria-label="Taclear">TACLEAR</button>
+        <button class="tackle" data-dir="tackle" aria-label="Taclear o elegir"><span class="in-game">TACLEAR</span><span class="in-menu">OK</span></button>
       </div>
     </div>
 
     <dialog id="auth">
       <form method="dialog" id="auth-form">
-        <h2 id="auth-title">Ingresá</h2>
+        <h2 id="auth-title" data-icon="user">Ingresá</h2>
         <section data-step="login">
-          <button type="button" id="auth-google" class="primary">Entrar con Google</button>
+          <button type="button" id="auth-google" class="primary"><span class="g-logo" aria-hidden="true"><svg viewBox="0 0 48 48" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>Entrar con Google</button>
           <p class="sep">o con tu mail</p>
           <label>Email <input name="email" type="email" autocomplete="email" /></label>
           <label>Contraseña <input name="password" type="password" autocomplete="current-password" minlength="6" /></label>
           <div class="row">
-            <button type="button" id="auth-login">Entrar</button>
-            <button type="button" id="auth-register">Crear cuenta</button>
+            <button type="button" id="auth-login" data-icon="login">Entrar</button>
+            <button type="button" id="auth-register" data-icon="userPlus">Crear cuenta</button>
           </div>
-          <button type="button" id="auth-reset" class="link">Me olvidé la contraseña</button>
+          <button type="button" id="auth-reset" class="link" data-icon="key">Me olvidé la contraseña</button>
         </section>
         <section data-step="nickname" hidden>
           <p>Elegí tu apodo para el ranking. No se puede cambiar después.</p>
           <label>Apodo <input name="nickname" maxlength="16" autocomplete="nickname" /></label>
-          <button type="button" id="auth-nick" class="primary">Listo</button>
+          <button type="button" id="auth-nick" class="primary" data-icon="play">Listo</button>
         </section>
         <p id="auth-error" role="alert"></p>
-        <button type="button" id="auth-close" class="link">Cerrar</button>
+        <button type="button" id="auth-close" class="link" data-icon="close">Cerrar</button>
+      </form>
+    </dialog>
+
+    <dialog id="contribute">
+      <form method="dialog" id="contribute-form">
+        <h2 data-icon="code">Sumá código o arte</h2>
+        <p>El código del juego está en GitHub. Si querés sumar niveles, arte o código, dejá tu usuario de GitHub y te
+          mandamos una invitación al repo.</p>
+        <label>Usuario de GitHub
+          <input name="github" maxlength="60" autocomplete="username" autocapitalize="off" spellcheck="false" required />
+        </label>
+        <button type="submit" id="contribute-send" class="primary" data-icon="login">Pedir acceso</button>
+        <p id="contribute-msg" role="status"></p>
+        <p class="hint">Cuando aceptes la invitación, arrancá por
+          <a href="https://github.com/agusnarvaez/jabali-unsam/blob/dev/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a>:
+          ahí está cómo se trabaja.</p>
+        <button type="button" id="contribute-close" class="link" data-icon="close">Cerrar</button>
       </form>
     </dialog>
 

@@ -2,21 +2,25 @@ import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/app';
 import { logout, onPlayer, type Player } from '../firebase/player';
 import { openAuth } from '../ui/authDialog';
+import { openContribute } from '../ui/contributeDialog';
 import { onControl } from '../ui/controls';
-import { COLORS, fit, soundButton, textStyle, toggleMute } from './ui';
+import { canOfferInstall, install } from '../ui/install';
+import {
+  COLORS, effectsOn, fit, FONT, isMuted, soundButton, textStyle, toggleEffects, toggleMute, toggleTouch, touchOn,
+  wholeArt,
+} from './ui';
+import { iconTexture, type Icon } from './icons';
 
-const HOW_TO = [
-  'OPERACIÓN MIGUELETE',
-  '',
-  'Junio de 2018. Un jabalí se metió en el',
-  'Campus Miguelete. Sos de seguridad:',
-  'encerralo sin lastimarlo.',
-  '',
-  'FLECHAS / WASD / D-PAD: moverte',
-  'ESPACIO / TACLEAR: tirarte de palomita',
-  'E / TRAMPA: dejar una jaula adelante',
-  'P / II: pausa    M: sonido',
-  '',
+const STORY = 'Junio de 2018. Un jabalí se metió en el\nCampus Miguelete. Sos de seguridad:\nencerralo sin lastimarlo.';
+// Keys drawn as keycaps (CÓMO JUGAR): labels, then what they do. 'o' is a plain "or" between two sets.
+const KEYS: [string[], string][] = [
+  [['▲', '◀', '▼', '▶', 'o', 'W', 'A', 'S', 'D'], 'moverte'],
+  [['ESPACIO'], 'tacle de palomita'],
+  [['E'], 'dejar una trampa'],
+  [['P'], 'pausa'],
+  [['M'], 'sonido sí / no'],
+];
+const TIPS = [
   'Huyen si te acercás. Acorralados, embisten:',
   'esquivalos y tacleálos cuando se cansan.',
   'Si errás el tacle, quedás en el piso.',
@@ -25,81 +29,165 @@ const HOW_TO = [
   'Atrapar seguido suma COMBO (hasta x4).',
   'MATE: +15 s   CREDENCIAL: +1 trampa',
   'Si el reloj llega a 0 perdés una vida.',
-  '',
-  'Tocá o apretá ENTER para volver',
-];
+].join('\n');
+
+interface Item {
+  icon: () => Icon; label: () => string; action: () => void;
+  text?: Phaser.GameObjects.Text; iconImg?: Phaser.GameObjects.Image;
+}
+const yesNo = (on: boolean) => (on ? 'SÍ' : 'NO');
 
 export class MenuScene extends Phaser.Scene {
   private selected = 0;
-  private items: { label: () => string; action: () => void; text?: Phaser.GameObjects.Text }[] = [];
+  private items: Item[] = [];
+  private mainItems: Item[] = [];
+  private configItems: Item[] = [];
+  private box!: Phaser.GameObjects.Rectangle;
   private cursor!: Phaser.GameObjects.Image;
   private help?: Phaser.GameObjects.Container;
   private player: Player | null = null;
+  private top = 0; // y of the first menu item
 
   constructor() { super('menu'); }
 
   create() {
-    const { width, height } = this.scale;
-    this.add.image(0, 0, 'menu').setOrigin(0).setDisplaySize(width, height);
-    // Title and items sit over the sky and the building; the dive in the illustration stays visible below.
-    this.add.rectangle(width / 2, 362, 470, 300, 0x000000, 0.45).setStrokeStyle(3, 0xe8a33d, 0.6);
-    fit(this.add.image(width / 2, 100, 'titulo'), 700, 140);
+    const { width } = this.scale;
+    const { band } = wholeArt(this, 'menu'); // the title sits in the band on top
+    this.add.rectangle(width / 2, band, width, 3, 0xe8a33d, 0.8);
+    fit(this.add.image(width / 2, band / 2, 'titulo'), 700, band - 10);
     soundButton(this, width - 45, 45);
-    this.add.text(width / 2, 188, 'OPERACIÓN MIGUELETE', textStyle(20, COLORS.accent)).setOrigin(0.5);
+    this.add.text(width / 2, band + 34, 'OPERACIÓN MIGUELETE', textStyle(20, COLORS.accent)).setOrigin(0.5);
+    this.top = band + 90;
+    this.box = this.add.rectangle(width / 2, 0, 0, 0, 0x000000, 0.55).setStrokeStyle(3, 0xe8a33d, 0.6);
 
-    this.items = [
-      { label: () => 'JUGAR', action: () => this.scene.start('game') },
-      { label: () => 'CÓMO JUGAR', action: () => this.toggleHelp() },
+    this.mainItems = [
+      { icon: () => 'play', label: () => 'JUGAR', action: () => this.scene.start('game') },
+      { icon: () => 'help', label: () => 'CÓMO JUGAR', action: () => this.toggleHelp() },
+      ...(firebaseEnabled ? [{ icon: (): Icon => 'trophy', label: () => 'RANKING', action: () => this.scene.start('leaderboard') }] : []),
+      {
+        icon: () => (this.player?.nickname ? 'logout' : 'user'),
+        label: () => (this.player?.nickname ? `SALIR (${this.player.nickname})` : 'INICIAR SESIÓN'),
+        action: () => {
+          if (!firebaseEnabled) this.toast('Iniciar sesión no está disponible en esta versión');
+          else if (this.player?.nickname) void logout();
+          else void openAuth(); // also asks for the nickname if the account has none yet
+        },
+      },
+      ...(canOfferInstall() ? [{ icon: (): Icon => 'download', label: () => 'INSTALAR APP', action: () => void install().then((how) => how && this.toast(how)) }] : []),
+      { icon: () => 'gear', label: () => 'CONFIGURACIÓN', action: () => this.showItems(this.configItems) },
+      // Asks for code or art (a GitHub invitation), not money: the name and the icon say so.
+      ...(firebaseEnabled ? [{ icon: (): Icon => 'code', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void openContribute() }] : []),
     ];
-    if (firebaseEnabled) {
-      this.items.push({ label: () => 'RANKING', action: () => this.scene.start('leaderboard') });
-      this.items.push({
-        label: () => (this.player?.nickname ? `SALIR (${this.player.nickname})` : 'INGRESAR'),
-        action: () => (this.player ? void logout() : void openAuth()),
-      });
-    }
-    this.items.forEach((item, i) => {
-      item.text = this.add.text(width / 2, 260 + i * 68, item.label(), textStyle(26)).setOrigin(0.5)
-        .setInteractive({ useHandCursor: true })
-        .on('pointerover', () => this.select(i))
-        .on('pointerdown', () => this.activate(i));
-    });
-    this.cursor = fit(this.add.image(0, 0, 'jabali-1'), 70, 70);
-    this.tweens.add({ targets: this.cursor, angle: { from: -6, to: 6 }, yoyo: true, repeat: -1, duration: 260, ease: 'Sine.easeInOut' });
-    this.select(0);
+    this.configItems = [
+      { icon: () => (isMuted() ? 'soundOff' : 'soundOn'), label: () => `SONIDO: ${yesNo(!isMuted())}`, action: () => toggleMute(this) },
+      { icon: () => 'burst', label: () => `EFECTOS: ${yesNo(effectsOn())}`, action: () => toggleEffects() },
+      {
+        icon: () => 'fullscreen', label: () => `PANTALLA COMPLETA: ${yesNo(Boolean(document.fullscreenElement))}`,
+        action: () => this.toggleFullscreen(),
+      },
+      { icon: () => 'dpad', label: () => `CONTROLES TÁCTILES: ${yesNo(touchOn())}`, action: () => toggleTouch(this) },
+      { icon: () => 'back', label: () => 'VOLVER', action: () => this.backToMain() },
+    ];
 
+    this.cursor = fit(this.add.image(0, 0, 'jabali-1'), 70, 70).setDepth(1);
+    this.tweens.add({ targets: this.cursor, angle: { from: -6, to: 6 }, yoyo: true, repeat: -1, duration: 260, ease: 'Sine.easeInOut' });
+    this.showItems(this.mainItems);
+
+    const refresh = () => this.refreshLabels();
+    this.game.events.on('mute', refresh);
+    document.addEventListener('fullscreenchange', refresh);
     const stopPlayer = onPlayer((p) => {
       this.player = p;
-      this.items.forEach((it) => it.text?.setText(it.label()));
-      this.select(this.selected);
+      refresh();
     });
     const stopControls = onControl((c) => {
       if (c === 'up') this.select(this.selected - 1);
       if (c === 'down') this.select(this.selected + 1);
       if (c === 'trap' || c === 'tackle') this.activate(this.selected);
     });
-    this.events.once('shutdown', () => { stopPlayer(); stopControls(); });
+    this.events.once('shutdown', () => {
+      stopPlayer();
+      stopControls();
+      this.game.events.off('mute', refresh);
+      document.removeEventListener('fullscreenchange', refresh);
+    });
 
     const kb = this.input.keyboard!;
     kb.on('keydown-UP', () => this.select(this.selected - 1));
     kb.on('keydown-DOWN', () => this.select(this.selected + 1));
-    kb.on('keydown-ENTER', () => this.activate(this.selected));
-    kb.on('keydown-SPACE', () => this.activate(this.selected));
-    kb.on('keydown-ESC', () => this.help && this.toggleHelp());
+    // preventDefault: otherwise the same key press also clicks the first button of a dialog it opens (Google login).
+    for (const key of ['ENTER', 'SPACE']) kb.on(`keydown-${key}`, (e: KeyboardEvent) => {
+      e.preventDefault();
+      this.activate(this.selected);
+    });
+    kb.on('keydown-ESC', () => {
+      if (this.help) this.toggleHelp();
+      else if (this.items === this.configItems) this.backToMain();
+    });
     kb.on('keydown-M', () => toggleMute(this));
+  }
+
+  /** Swaps the list on screen (main menu or CONFIGURACIÓN), keeping the same cursor and controls. */
+  private showItems(items: Item[], selected = 0) {
+    this.items.forEach((it) => { it.text?.destroy(); it.iconImg?.destroy(); });
+    this.items = items;
+    items.forEach((item, i) => {
+      const y = this.top + i * 50;
+      item.text = this.add.text(0, y, item.label(), textStyle(24)).setOrigin(0, 0.5);
+      item.iconImg = this.add.image(0, y, iconTexture(this, item.icon()));
+      for (const t of [item.text, item.iconImg]) t.setInteractive({ useHandCursor: true })
+        .on('pointerover', () => this.select(i))
+        .on('pointerdown', () => this.activate(i));
+    });
+    this.box.setPosition(this.box.x, this.top + (items.length - 1) * 25).setSize(0, items.length * 50 + 30);
+    this.refreshLabels();
+    this.select(Math.min(selected, items.length - 1));
+  }
+
+  private backToMain() {
+    this.showItems(this.mainItems, this.mainItems.findIndex((it) => it.label() === 'CONFIGURACIÓN'));
+  }
+
+  /** Labels in a left-aligned column, icons in a column on their left, the cursor further left. */
+  private refreshLabels() {
+    this.items.forEach((it) => { it.text?.setText(it.label()); it.iconImg?.setTexture(iconTexture(this, it.icon())); });
+    const widest = Math.max(...this.items.map((it) => it.text!.width));
+    const left = this.scale.width / 2 - widest / 2 + 25;
+    this.items.forEach((it) => { it.text!.setX(left); it.iconImg!.setX(left - 30); });
+    this.box.setSize(widest + 210, this.box.height).setOrigin(0.5).setX(this.scale.width / 2 - 20);
+    this.select(this.selected);
   }
 
   private select(i: number) {
     if (this.help) return;
     this.selected = Phaser.Math.Wrap(i, 0, this.items.length);
-    this.items.forEach((it, j) => it.text?.setColor(j === this.selected ? COLORS.accent : COLORS.fg));
+    this.items.forEach((it, j) => {
+      const on = j === this.selected;
+      it.text?.setColor(on ? COLORS.accent : COLORS.fg);
+      it.iconImg?.setTint(Phaser.Display.Color.HexStringToColor(on ? COLORS.accent : COLORS.fg).color);
+    });
     const t = this.items[this.selected].text!;
-    this.cursor.setPosition(t.x - t.width / 2 - 60, t.y);
+    this.cursor.setPosition(t.x - 95, t.y);
   }
 
   private activate(i: number) {
     if (this.help) return this.toggleHelp();
     this.items[i].action();
+    this.refreshLabels();
+  }
+
+  private toggleFullscreen() {
+    if (!document.fullscreenEnabled) return this.toast('Este navegador no deja usar pantalla completa');
+    // The whole page, not just the canvas: the touch controls and the login dialog live outside it.
+    void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined);
+  }
+
+  /** A short message under the menu that fades out by itself. */
+  private toast(message: string) {
+    const t = this.add.text(this.scale.width / 2, this.box.y + this.box.height / 2 + 40, message, {
+      ...textStyle(16), align: 'center', wordWrap: { width: 900 }, backgroundColor: '#000000b0', padding: { x: 12, y: 10 },
+    }).setOrigin(0.5, 0).setDepth(2);
+    this.tweens.add({ targets: t, alpha: 0, delay: 2500, duration: 400, onComplete: () => t.destroy() });
   }
 
   private toggleHelp() {
@@ -112,8 +200,36 @@ export class MenuScene extends Phaser.Scene {
     // Full-screen interactive backdrop: blocks the menu items below and closes on tap.
     const shade = this.add.rectangle(0, 0, width, height, 0x000000, 0.4).setInteractive()
       .on('pointerdown', () => this.toggleHelp());
-    const bg = this.add.rectangle(0, 0, 960, 760, COLORS.panel, 0.95).setStrokeStyle(4, 0xe8a33d);
-    const text = this.add.text(0, 0, HOW_TO.join('\n'), { ...textStyle(18), align: 'center', lineSpacing: 12 }).setOrigin(0.5);
-    this.help = this.add.container(width / 2, height / 2, [shade, bg, text]);
+    const keys = this.add.graphics();
+    const parts: Phaser.GameObjects.GameObject[] = [shade, this.add.rectangle(0, 0, 1000, 850, COLORS.panel).setStrokeStyle(4, 0xe8a33d), keys];
+    const text = (x: number, y: number, s: string, size = 16, color = COLORS.fg, originX = 0.5) =>
+      parts.push(this.add.text(x, y, s, { ...textStyle(size, color), align: 'center', lineSpacing: 8 }).setOrigin(originX, 0.5));
+    // A keycap: light top over a darker edge, label in dark ink. Returns where the next key starts.
+    const key = (x: number, y: number, label: string) => {
+      const w = label.length > 2 ? 200 : 46;
+      keys.fillStyle(0x8a7f6a).fillRoundedRect(x, y - 19, w, 44, 8);
+      keys.fillStyle(0xf4ecd8).fillRoundedRect(x, y - 23, w, 42, 8).lineStyle(2, 0x000000).strokeRoundedRect(x, y - 23, w, 42, 8);
+      const arrow = '▲◀▼▶'.includes(label); // the pixel font has no arrows: a system font draws them bigger
+      parts.push(this.add.text(x + w / 2, y - 2, label, { fontFamily: arrow ? 'sans-serif' : FONT, fontSize: arrow ? '22px' : '16px', color: '#1b1b24' })
+        .setOrigin(0.5));
+      return x + w + 8;
+    };
+
+    text(0, -390, 'CÓMO JUGAR', 26, COLORS.accent);
+    text(0, -315, STORY);
+    KEYS.forEach(([labels, what], i) => {
+      const y = -215 + i * 68;
+      let x = -440;
+      for (const l of labels) {
+        if (l !== 'o') x = key(x, y, l);
+        else { text(x + 12, y, 'o'); x += 32; }
+      }
+      text(60, y, what, 18, COLORS.fg, 0);
+    });
+    text(0, 120, 'En el celular: D-PAD para moverte, TACLEAR y TRAMPA', 14, COLORS.accent);
+    text(0, 262, TIPS);
+    text(0, 395, 'Tocá o apretá ENTER para volver', 14, COLORS.accent);
+    this.help = this.add.container(width / 2, height / 2, parts).setDepth(3);
   }
+
 }

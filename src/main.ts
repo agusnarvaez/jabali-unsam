@@ -5,6 +5,11 @@ import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
 import { LeaderboardScene } from './scenes/LeaderboardScene';
 import { MenuScene } from './scenes/MenuScene';
+import { iconMask, type Icon } from './scenes/icons';
+import './ui/install';
+
+// Pixel icons for the HTML buttons (see [data-icon] in style.css).
+document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => el.style.setProperty('--icon', iconMask(el.dataset.icon as Icon)));
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -20,17 +25,19 @@ const game = new Phaser.Game({
   scene: [BootScene, MenuScene, GameScene, GameOverScene, LeaderboardScene],
 });
 
-// While the login dialog is open the game must not see clicks or keys typed into the form.
-// Re-enable a moment after close so the closing click does not land on the canvas.
-const dialog = document.querySelector<HTMLDialogElement>('#auth')!;
-new MutationObserver(() => {
-  const setEnabled = (on: boolean) => {
-    game.input.enabled = on;
-    if (game.input.keyboard) game.input.keyboard.enabled = on;
-  };
-  if (dialog.open) setEnabled(false);
-  else setTimeout(() => !dialog.open && setEnabled(true), 300);
-}).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+// While a dialog (login, colaborar) is open the game must not see clicks or keys typed into the form.
+// Re-enable a moment after the last one closes so the closing click does not land on the canvas.
+const dialogs = [...document.querySelectorAll('dialog')];
+const anyOpen = () => dialogs.some((d) => d.open);
+const setEnabled = (on: boolean) => {
+  game.input.enabled = on;
+  if (game.input.keyboard) game.input.keyboard.enabled = on;
+};
+const observer = new MutationObserver(() => {
+  if (anyOpen()) setEnabled(false);
+  else setTimeout(() => !anyOpen() && setEnabled(true), 300);
+});
+dialogs.forEach((d) => observer.observe(d, { attributes: true, attributeFilter: ['open'] }));
 
 // Test hook for Playwright (read-only peek at the running scene).
 if (import.meta.env.DEV) Object.assign(window, { __game: game });

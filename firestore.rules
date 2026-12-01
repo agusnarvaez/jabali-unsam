@@ -44,5 +44,16 @@ service cloud.firestore {
         && request.resource.data.best > resource.data.best
         && request.time > resource.data.updatedAt + duration.value(10, 's');
     }
+
+    // contributors/{uid}: request to join the GitHub repo (COLABORAR button), one per player. Nobody but the owner of
+    // the request reads it from the game; the repo owner lists and invites them with scripts/contributors.mjs.
+    function validGithub(g) { return g is string && g.size() <= 39 && g.matches('^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$'); }
+    match /contributors/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['github', 'createdAt'])
+        && validGithub(request.resource.data.github)
+        && request.resource.data.createdAt == request.time;
+    }
   }
 }

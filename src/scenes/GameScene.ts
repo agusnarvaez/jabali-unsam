@@ -1,54 +1,27 @@
 import * as Phaser from 'phaser';
-import { CELL, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, GUARD_SPEED, LIVES, MAX_TRAPS, STEP, TACKLE_DISTANCE } from '../config';
-import { edgeSpot, type Side, type Vec } from '../logic/board';
-import { dropTrap, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState } from '../logic/rules';
+import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, ROWS, TRAPS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
+import type { Side, Vec } from '../logic/board';
+import { stride } from '../logic/gait';
+import { doorSpot, dropTrap, leaveZone, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState, type Vehicle } from '../logic/rules';
 import type { Rng } from '../logic/rng';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
-import { COLORS, fit, isMuted, soundButton, textButton, textStyle, toggleMute } from './ui';
+import { buildPuppet, militante, posePuppet, RIGS, shade, type Puppet, type Rig, type View } from './puppet';
+import { COLORS, fit, isMuted, sfx, soundButton, textButton, textStyle, toggleMute } from './ui';
+import { iconTexture } from './icons';
 
 const px = (v: number) => v * CELL;
-const RATA_SIZE = [CELL * 0.95, CELL * 0.8] as const;
 const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
 const points = (pts: number[][]) => pts.map(([x, y]) => new Phaser.Math.Vector2(x, y));
 const ARROW = points([[30, 0], [-6, -30], [-6, -12], [-34, -12], [-34, 12], [-6, 12], [-6, 30]]);
 
-/**
- * Cut-out puppets. Each piece: texture, its top-left in the original sheet (art/*-partes.png, loaded at 1/4 scale),
- * the pivot it turns around (fraction of its size), and what it does: swing (legs/arms, with a phase and amount),
- * head (nods) or body (bounces). Pieces are listed back to front; `feet` is the point that touches the floor.
- */
-interface RigPart { key: string; tex?: string; x: number; y: number; ox: number; oy: number; role: 'body' | 'head' | 'swing'; phase?: number; amp?: number }
-interface Rig { parts: RigPart[]; feet: Vec; scale: number }
-const leg = (key: string, x: number, y: number, phase: number, amp = 1): RigPart => ({ key, x, y, ox: 0.5, oy: 0.08, role: 'swing', phase, amp });
-const RIGS: Record<'jabali' | 'guardia', Rig> = {
-  jabali: { // trot: diagonal leg pairs move together
-    feet: { x: 545, y: 714 }, scale: (CELL * 1.25) / (1087 / 4),
-    parts: [
-      leg('jabali-3', 310, 425, Math.PI), leg('jabali-5', 590, 402, 0),
-      { key: 'jabali-0', x: 0, y: 0, ox: 0.5, oy: 0.5, role: 'body' },
-      leg('jabali-2', 180, 330, 0), leg('jabali-4', 470, 346, Math.PI),
-      { key: 'jabali-1', x: 620, y: 30, ox: 0.2, oy: 0.75, role: 'head' },
-    ],
-  },
-  guardia: { // arms swing against the legs
-    feet: { x: 545, y: 1164 }, scale: (CELL * 1.5) / (1094 / 4),
-    parts: [
-      { ...leg('guardia-1', 330, 470, 0, 0.8), oy: 0.1 },
-      leg('guardia-4', 370, 800, Math.PI), { key: 'guardia-2', x: 337, y: 445, ox: 0.5, oy: 0.5, role: 'body' },
-      leg('guardia-5', 520, 800, 0),
-      { key: 'guardia-0', x: 372, y: 70, ox: 0.45, oy: 0.9, role: 'head' },
-      // The sheet's own near arm (guardia-3) holds a net; this one is drawn apart (art/guardia-brazo.png), empty-handed.
-      { key: 'guardia-6', x: 582, y: 486, ox: 0.5, oy: 0.06, role: 'swing', phase: Math.PI, amp: 0.8 },
-    ],
-  },
-};
 
-/** A drawn character: a container (one image, or the boar's pieces) + floor shadow + animation state. */
+/** A drawn character: a container with a puppet per view + floor shadow + animation state. */
 interface Actor {
   base: 'guardia' | 'jabali' | 'rata';
   sprite: Phaser.GameObjects.Container;
-  parts: Map<string, Phaser.GameObjects.Image>;
+  views: Partial<Record<View, Puppet>>;
+  view: View;
   shadow: Phaser.GameObjects.Ellipse;
   sx: number; sy: number; // fitted scale
   phase: number; // walk cycle
@@ -58,10 +31,34 @@ interface Actor {
   head: number; tilt: number; // smoothed, so poses blend instead of snapping
   speed: number; // last frame's, to spot sudden stops
   tint: number; // each animal's own shade
+  hurt: number; // guard only: seconds since a charge or a train knocked him over
+  boing: number; // 1 → 0: a springy wobble after getting up or turning around
   pose?: Phaser.GameObjects.Image; // guard only: whole-body drawing for the dive and lying on the grass
 }
 // Subtle coat shades so a pack of jabalíes doesn't look copy-pasted.
+/** One militant of a march: where it walks inside the crowd (cells, along its way and across) and its puppets. */
+interface Marcher { sprite: Phaser.GameObjects.Container; views: Partial<Record<View, Puppet>>; along: number; across: number; phase: number }
+// The crowd: three rows behind the banner; faces, flags and the bombo spread around.
+const CROWD: [along: number, across: number, face: number, item?: 0 | 1 | 2][] = [
+  [0.9, -0.55, 0], [0.9, 0.55, 1],
+  [0, -0.75, 2, 0], [0.1, 0, 1, 2], [0, 0.75, 0, 1],
+  [-0.9, -0.5, 1, 1], [-0.9, 0.5, 2, 0],
+];
 const COATS = [0xffffff, 0xf2e2d2, 0xe6d6c6, 0xfff2e6, 0xd8ccc0];
+// How big each whole-body drawing is (its longest side, in cells), so the guard keeps the size of his walking puppet:
+// the drawings come with very different framing (a lying body plus the fallen cap, a dive seen head-on...).
+const POSE_SIZE: Record<string, number> = {
+  'guardia-dive': 1.55, 'guardia-land': 1.75, 'guardia-dive-frente': 1.1, 'guardia-land-frente': 1.4,
+  'guardia-dive-espaldas': 1.4, 'guardia-land-espaldas': 1.2, 'guardia-golpe-vuela': 1.4, 'guardia-golpe-tirado': 1.75,
+};
+const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
+const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
+// Dev-only switches, saved in the browser so reloads (every code change) keep them.
+const devFlag = (key: string) => import.meta.env.DEV && (() => { try { return localStorage.getItem(key) === '1'; } catch { return false; } })();
+const saveFlag = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* storage blocked: lasts until reload */ } };
+const IMMORTAL_KEY = 'jabali-inmortal', FREE_KEY = 'jabali-mundo-libre';
+let infiniteLives = devFlag(IMMORTAL_KEY); // key V: no hits, the clock's heart comes back
+let freeRoam = devFlag(FREE_KEY); // key F: no animals, clock stopped, exit open, N skips to the next zone
 
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
@@ -72,12 +69,14 @@ export class GameScene extends Phaser.Scene {
   private trapSprites: Phaser.GameObjects.Image[] = [];
   private aim!: Phaser.GameObjects.Graphics; // where a dive would land; lights up when an animal is in the way
   private vehicleSprite?: Phaser.GameObjects.Image;
+  private march?: { people: Marcher[]; banner: Phaser.GameObjects.Image }; // the march on screen, while there is one
   private laneWarn!: Phaser.GameObjects.Graphics; // the lane blinks before the train or the Tornabús comes
   private exitArrow!: Phaser.GameObjects.Graphics; // shows the way out once the zone is clear
+  private props: Phaser.GameObjects.Image[] = []; // the zone's sculptures, over whoever is behind them
   private minimap!: Phaser.GameObjects.Container;
   private minimapDots!: Phaser.GameObjects.Graphics;
   private minimapLabel!: Phaser.GameObjects.Text;
-  private powerUpSprite?: Phaser.GameObjects.Text;
+  private powerUpSprite?: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
   private hearts: Phaser.GameObjects.Image[] = [];
   private stock: Phaser.GameObjects.Image[] = [];
   private hud!: Record<'clock' | 'score' | 'level' | 'combo', Phaser.GameObjects.Text>;
@@ -90,10 +89,12 @@ export class GameScene extends Phaser.Scene {
   create() {
     const { width, height } = this.scale;
     this.s = newGame(this.rng);
+    this.s.invulnerable = infiniteLives;
     this.time.paused = false;
     this.actors.clear();
     this.overlay = undefined;
     this.powerUpSprite = undefined;
+    this.props = [];
     this.acc = 0;
 
     this.bg = this.add.image(0, 0, 'tornaviasConBarra').setOrigin(0).setDisplaySize(width, height);
@@ -102,30 +103,36 @@ export class GameScene extends Phaser.Scene {
     this.aim = this.add.graphics();
     this.laneWarn = this.add.graphics().setDepth(5);
     this.vehicleSprite = undefined;
+    this.march = undefined;
     this.exitArrow = this.add.graphics().setDepth(1500).setVisible(false)
       .fillStyle(0xe8a33d).lineStyle(5, 0x000000)
       .fillPoints(ARROW, true).strokePoints(ARROW, true);
     this.buildMinimap();
-    this.trapSprites = Array.from({ length: MAX_TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
+    this.trapSprites = Array.from({ length: TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
     this.guard = this.makeActor('guardia');
     this.guard.pop = 1;
 
     // HUD (row 0)
     const y = CELL / 2;
     this.hearts = Array.from({ length: LIVES }, (_, i) => fit(this.add.image(32 + i * 46, y, 'corazonLleno'), 40, 46).setDepth(1001));
-    this.stock = Array.from({ length: MAX_TRAPS }, (_, i) => fit(this.add.image(180 + i * 40, y, 'trampa'), 36, 44).setDepth(1001));
+    this.stock = Array.from({ length: TRAPS }, (_, i) => fit(this.add.image(180 + i * 40, y, 'trampa'), 36, 44).setDepth(1001));
     this.hud = {
-      clock: this.add.text(380, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(1001),
+      clock: this.add.text(392, y, '', textStyle(22)).setOrigin(0, 0.5).setDepth(1001),
       score: this.add.text(520, y, '', textStyle(22, COLORS.accent)).setOrigin(0, 0.5).setDepth(1001),
       combo: this.add.text(700, y, '', textStyle(18, COLORS.danger)).setOrigin(0, 0.5).setDepth(1001),
-      level: this.add.text(width - 115, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
+      level: this.add.text(width - 136, y, '', textStyle(16)).setOrigin(1, 0.5).setDepth(1001),
     };
-    soundButton(this, width - 75, y, 1001);
-    this.add.text(width - 20, y, 'II', textStyle(24)).setOrigin(1, 0.5).setDepth(1001)
+    // Clock dial, drawn so it sits level with the digits (the ⏱ emoji didn't).
+    this.add.circle(374, y, 11, 0xf4ecd8).setStrokeStyle(3, 0x000000).setDepth(1001);
+    this.add.rectangle(374, y - 3, 2, 8, 0x000000).setDepth(1001);
+    this.add.rectangle(377, y, 7, 2, 0x000000).setDepth(1001);
+    this.add.rectangle(374, y - 14, 6, 4, 0x000000).setDepth(1001);
+    soundButton(this, width - 96, y, 1001);
+    // Pause: a round button like the speaker, with the usual two bars (it was a bare "II" nobody understood).
+    const pause = width - 36;
+    this.add.circle(pause, y, 26, 0x000000, 0.6).setStrokeStyle(2, 0xe8a33d).setDepth(1001)
       .setInteractive({ useHandCursor: true }).on('pointerdown', () => this.togglePause());
-
-    const music = this.sound.get('musica') ?? this.sound.add('musica', { loop: true, volume: 0.5 });
-    if (!music.isPlaying) music.play();
+    for (const dx of [-7, 7]) this.add.rectangle(pause + dx, y, 7, 22, 0xf4ecd8).setStrokeStyle(2, 0x000000).setDepth(1001);
 
     const kb = this.input.keyboard!;
     const K = Phaser.Input.Keyboard.KeyCodes;
@@ -137,8 +144,23 @@ export class GameScene extends Phaser.Scene {
     kb.on('keydown-ESC', () => this.togglePause());
     kb.on('keydown-M', () => toggleMute(this));
     if (import.meta.env.DEV) kb.on('keydown-O', () => this.toggleObstacles()); // to trace obstacles over a new background
+    if (import.meta.env.DEV) kb.on('keydown-V', () => { // infinite lives, to playtest every level
+      infiniteLives = !infiniteLives;
+      this.s.invulnerable = infiniteLives;
+      if (infiniteLives) this.s.lives = LIVES;
+      saveFlag(IMMORTAL_KEY, infiniteLives);
+      this.banner(`INMORTAL ${infiniteLives ? 'ON' : 'OFF'}`);
+    });
+    if (import.meta.env.DEV) kb.on('keydown-F', () => { // free roam: walk every zone checking where you can and can't go
+      freeRoam = !freeRoam;
+      saveFlag(FREE_KEY, freeRoam);
+      this.banner(`MUNDO LIBRE ${freeRoam ? 'ON' : 'OFF'}`);
+      if (freeRoam) this.emptyZone();
+    });
+    if (import.meta.env.DEV) kb.on('keydown-N', () => { if (freeRoam && !this.overlay) this.handle(leaveZone(this.s, this.rng)); });
     const stop = onControl((c) => this.control(c));
-    this.events.once('shutdown', stop);
+    document.body.classList.add('playing'); // touch controls: TRAMPA and TACLEAR only while playing (style.css)
+    this.events.once('shutdown', () => { stop(); document.body.classList.remove('playing'); });
 
     this.startZone();
   }
@@ -152,6 +174,7 @@ export class GameScene extends Phaser.Scene {
       const events: GameEvent[] = [];
       while (this.acc >= STEP) {
         events.push(...step(this.s, input, STEP, this.rng));
+        if (infiniteLives) this.s.lives = LIVES; // refilled before the HUD reads it, so no heart ever looks lost
         this.acc -= STEP;
       }
       this.handle(events);
@@ -183,11 +206,17 @@ export class GameScene extends Phaser.Scene {
       this.add.rectangle(0, 0, width, height, 0x000000, 0.6).setInteractive(),
       this.add.rectangle(0, 0, 560, 420, COLORS.panel, 0.95).setStrokeStyle(4, 0xe8a33d),
       this.add.text(0, -150, 'PAUSA', textStyle(40)).setOrigin(0.5),
-      textButton(this, 0, -50, 'CONTINUAR', () => this.closeOverlay(), 26),
     ];
-    const sound = textButton(this, 0, 30, `SONIDO: ${isMuted() ? 'NO' : 'SÍ'}`, () => sound.setText(`SONIDO: ${toggleMute(this) ? 'NO' : 'SÍ'}`), 22);
+    // Each button comes with its pixel icon (a separate image): both go into the overlay.
+    const add = (b: Phaser.GameObjects.Text) => (items.push(b, b.getData('icon')), b);
+    add(textButton(this, 0, -50, 'CONTINUAR', () => this.closeOverlay(), 26, 'play'));
+    const sound = add(textButton(this, 0, 30, `SONIDO: ${isMuted() ? 'NO' : 'SÍ'}`, () => {
+      const off = toggleMute(this);
+      sound.setText(`SONIDO: ${off ? 'NO' : 'SÍ'}`);
+      (sound.getData('icon') as Phaser.GameObjects.Image).setTexture(iconTexture(this, off ? 'soundOff' : 'soundOn'));
+    }, 22, isMuted() ? 'soundOff' : 'soundOn'));
     // ponytail: this label isn't synced if the speaker button is used while paused; the game is paused, nobody can reach it.
-    items.push(sound, textButton(this, 0, 110, 'SALIR AL MENÚ', () => this.scene.start('menu'), 22));
+    add(textButton(this, 0, 110, 'SALIR AL MENÚ', () => this.scene.start('menu'), 22, 'home'));
     this.openOverlay('pause', items);
   }
 
@@ -208,6 +237,8 @@ export class GameScene extends Phaser.Scene {
   private startZone() {
     const zone = zoneFor(this.s.level);
     this.bg.setTexture(zone.background).setDisplaySize(this.scale.width, this.scale.height).setTint(zone.tint);
+    this.props.forEach((p) => p.destroy());
+    this.props = (zone.props ?? []).map((p) => this.add.image(px(p.x), px(p.y), p.key).setOrigin(0).setDepth(px(p.ground)).setTint(zone.tint));
     const items: Phaser.GameObjects.GameObject[] = [
       this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x000000, 0.55).setInteractive()
         .on('pointerdown', () => this.closeOverlay()),
@@ -218,6 +249,8 @@ export class GameScene extends Phaser.Scene {
       this.add.text(0, 140, 'Tocá o apretá una tecla', textStyle(14, COLORS.accent)).setOrigin(0.5),
     ];
     this.openOverlay('intro', items);
+    if (this.obstacleDebug) { this.toggleObstacles(); this.toggleObstacles(); } // redraw them for this zone
+    if (freeRoam) this.emptyZone();
     this.syncWorld();
     this.updateHud();
     this.refreshMinimap();
@@ -227,25 +260,28 @@ export class GameScene extends Phaser.Scene {
 
   private handle(events: GameEvent[]) {
     for (const ev of events) {
-      if (ev.type === 'catch') this.onCatch(ev.enemy.id, ev.points, ev.combo);
-      if (ev.type === 'trapPlaced') this.sound.play('grito', { volume: 0.2, rate: 1.8 });
-      if (ev.type === 'dive') this.sound.play('grito', { volume: 0.15, rate: 2.2 });
+      if (ev.type === 'catch') this.onCatch(ev.enemy.id, ev.points, ev.combo, ev.by);
+      if (ev.type === 'trapPlaced') this.time.delayedCall(0, () => this.popTrap(ev.trap.id)); // after syncWorld shows it
+      if (ev.type === 'trapPlaced') sfx(this, 'grito', { volume: 0.2, rate: 1.8 });
+      if (ev.type === 'dive') sfx(this, 'grito', { volume: 0.15, rate: 2.2 });
       if (ev.type === 'landed') for (let i = 0; i < 6; i++) this.dust(this.guard.sprite.x + (i - 3) * 8, this.guard.sprite.y);
       if (ev.type === 'windup') this.floatText(px(ev.enemy.x), px(ev.enemy.y) - 50, '!', COLORS.danger);
+      if (ev.type === 'guardHit' || ev.type === 'runOver') this.heartLost();
       if (ev.type === 'guardHit') {
         this.cameras.main.shake(200, 0.012);
-        this.sound.play('grito', { volume: 0.5, rate: 0.7 });
+        sfx(this, 'grito', { volume: 0.5, rate: 0.7 });
       }
-      if (ev.type === 'powerUpTaken') this.floatText(this.guard.sprite.x, this.guard.sprite.y - 60, ev.kind === 'mate' ? '+15 s' : '+1 TRAMPA', COLORS.accent);
+      if (ev.type === 'powerUpTaken') this.floatText(this.guard.sprite.x, this.guard.sprite.y - 60, ev.kind === 'mate' ? '+15 s' : 'TRAMPA DE VUELTA', COLORS.accent);
       if (ev.type === 'levelUp') this.onLevelUp();
       if (ev.type === 'zoneCleared') this.onCleared(ev.side);
       if (ev.type === 'vehicleWarn') {
-        const fromLeft = ev.vehicle.dir > 0;
-        this.floatText(fromLeft ? 110 : this.scale.width - 110, px(ev.vehicle.y) - 20, ev.vehicle.kind === 'train' ? '¡TREN!' : '¡TORNABÚS!', COLORS.danger);
+        const v = ev.vehicle, edge = (size: number) => (v.dir > 0 ? 110 : size - 110);
+        const [x, y] = v.vertical ? [px(v.x), edge(this.scale.height)] : [edge(this.scale.width), px(v.y) - 20];
+        this.floatText(x, y, { train: '¡TREN!', bus: '¡TORNABÚS!', march: '¡MARCHA!' }[v.kind], COLORS.danger);
       }
       if (ev.type === 'runOver') {
         this.cameras.main.shake(250, 0.015);
-        this.sound.play('grito', { volume: 0.5, rate: 0.6 });
+        sfx(this, 'grito', { volume: 0.5, rate: 0.6 });
         this.floatText(this.guard.sprite.x, this.guard.sprite.y - 70, '¡PIIIII!', COLORS.danger);
       }
       if (ev.type === 'lifeLost') {
@@ -258,21 +294,61 @@ export class GameScene extends Phaser.Scene {
     this.updateHud();
   }
 
-  private onCatch(id: number, points: number, combo: number) {
+  /**
+   * Caught. By a trap: the jaws snap shut on its leg, it rattles while it struggles. By a tackle: a cartoon scuffle cloud with
+   * stars, it pops up dazed. Either way it then flies up into the score.
+   */
+  private onCatch(id: number, points: number, combo: number, by: 'tackle' | 'trap') {
     const a = this.actors.get(id);
     if (!a) return;
     this.actors.delete(id);
     a.shadow.destroy();
-    this.sound.play('grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15 });
-    this.burst(a.sprite.x, a.sprite.y);
-    this.floatText(a.sprite.x, a.sprite.y - 30, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
-    this.tweens.add({ targets: a.sprite, scale: 0, angle: 360, duration: 300, ease: 'Back.easeIn', onComplete: () => a.sprite.destroy() });
+    sfx(this, 'grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15 });
+    const s = a.sprite, x = s.x, y = s.y, caught: Phaser.GameObjects.GameObject[] = [s];
+    this.floatText(x, y - 60, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
+    if (by === 'trap') {
+      // the jaws snap shut on its leg: the closed trap at its feet, a quick squash and a puff of dust
+      const jaws = fit(this.add.image(x, y, 'trampa-cerrada'), CELL * 0.9, CELL * 0.9).setOrigin(0.5, 0.6).setDepth(s.depth + 1);
+      caught.push(jaws);
+      this.tweens.add({ targets: jaws, scaleX: { from: jaws.scaleX * 1.3, to: jaws.scaleX }, scaleY: { from: jaws.scaleY * 0.6, to: jaws.scaleY }, duration: 160, ease: 'Back.easeOut', onComplete: () => this.dust(x, y) });
+      this.tweens.add({ targets: s, scaleY: s.scaleY * 0.8, duration: 110, yoyo: true, delay: 220 });
+      this.tweens.add({ targets: caught, angle: { from: -7, to: 7 }, duration: 70, yoyo: true, repeat: 4, delay: 300 });
+    } else {
+      for (let i = 0; i < 8; i++) { // the scuffle: a puff of dust balls and spinning stars
+        const ang = (i / 8) * Math.PI * 2;
+        const puff = this.add.circle(x + Math.cos(ang) * 18, y - 20 + Math.sin(ang) * 12, 14, 0xe8dcc0).setStrokeStyle(3, 0x000000).setDepth(s.depth + 1);
+        this.tweens.add({ targets: puff, x: puff.x + Math.cos(ang) * 30, y: puff.y + Math.sin(ang) * 20, scale: 0.2, alpha: 0, duration: 450, ease: 'Quad.easeOut', onComplete: () => puff.destroy() });
+      }
+      for (let i = 0; i < 3; i++) {
+        const star = this.add.star(x, y - 70, 5, 5, 11, 0xffe066).setStrokeStyle(2, 0x000000).setDepth(1500);
+        this.tweens.add({ targets: star, x: x + Math.cos((i / 3) * Math.PI * 2) * 26, angle: 360, duration: 500, repeat: 1, onComplete: () => star.destroy() });
+      }
+      this.tweens.add({ targets: s, y: y - 30, scaleY: s.scaleY * 1.15, duration: 180, yoyo: true, ease: 'Quad.easeOut' });
+    }
+    // Then off to the score, in an arc, shrinking; the score bumps when it lands.
+    const to = this.hud.score, wait = by === 'trap' ? 700 : 420;
+    this.tweens.add({ targets: caught, x: to.x + 40, duration: 520, delay: wait, ease: 'Sine.easeIn' });
+    this.tweens.add({
+      targets: caught, y: to.y, scaleX: '*=0.15', scaleY: '*=0.15', alpha: 0.6, duration: 520, delay: wait, ease: 'Back.easeIn',
+      onComplete: () => {
+        caught.forEach((o) => o.destroy());
+        this.tweens.add({ targets: to, scale: { from: 1.35, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+      },
+    });
+  }
+
+  /** A trap just put down springs open: it pops up from the grass with a bounce. */
+  private popTrap(i: number) {
+    const sp = this.trapSprites[i];
+    if (!sp?.visible) return;
+    const base = (CELL * 0.8) / Math.max(sp.width, sp.height);
+    this.tweens.add({ targets: sp, scale: { from: 0.1, to: base }, angle: { from: -25, to: 0 }, duration: 380, ease: 'Back.easeOut' });
   }
 
   /** Everyone caught: the exit opens; an arrow on that edge shows the way to the next zone. */
   private onCleared(side: Side) {
     this.banner('¡ZONA LIMPIA!', COLORS.accent);
-    const spot = edgeSpot(side, this.s.obstacles);
+    const spot = doorSpot(this.s, side);
     if (spot) {
       const inward = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }[side];
       const angle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[side];
@@ -291,6 +367,7 @@ export class GameScene extends Phaser.Scene {
     this.actors.clear();
     this.vehicleSprite?.destroy();
     this.vehicleSprite = undefined;
+    this.clearMarch();
     this.cameras.main.fadeOut(140, 0, 0, 0);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.startZone();
@@ -298,9 +375,19 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** Mundo libre: the animals go away and the exit opens, so the zone can be walked end to end (the clock stops). */
+  private emptyZone() {
+    this.actors.forEach((a) => { a.sprite.destroy(); a.shadow.destroy(); });
+    this.actors.clear();
+    this.s.enemies.forEach((e) => (e.caught = true));
+    if (!this.s.cleared) {
+      this.s.cleared = true;
+      this.onCleared(this.s.exit);
+    }
+  }
+
   private onGameOver() {
-    this.sound.stopByKey('musica');
-    this.sound.play('wilhelm');
+    sfx(this, 'wilhelm');
     this.banner('GAME OVER', COLORS.danger);
     this.time.delayedCall(1800, () => this.scene.start('gameover', { score: this.s.score, level: this.s.level }));
   }
@@ -309,30 +396,17 @@ export class GameScene extends Phaser.Scene {
 
   private makeActor(base: Actor['base'], id = 0, pace = 1): Actor {
     const sprite = this.add.container(0, 0);
-    const parts = new Map<string, Phaser.GameObjects.Image>();
-    let scale = 1, w: number;
-    if (base === 'rata') {
-      const img = fit(this.add.image(0, 0, base).setOrigin(0.5, 1), RATA_SIZE[0], RATA_SIZE[1]);
-      parts.set(base, img);
-      sprite.add(img);
-      w = RATA_SIZE[0];
-    } else {
-      const rig = RIGS[base];
-      for (const part of rig.parts) {
-        const img = this.add.image(0, 0, part.tex ?? part.key).setOrigin(part.ox, part.oy);
-        img.setPosition((part.x + img.width * 4 * part.ox - rig.feet.x) / 4, (part.y + img.height * 4 * part.oy - rig.feet.y) / 4);
-        img.setData('y0', img.y);
-        parts.set(part.key, img);
-        sprite.add(img);
-      }
-      scale = rig.scale;
-      w = base === 'jabali' ? CELL * 1.1 : CELL * 0.8;
+    const views: Actor['views'] = {};
+    for (const [view, rig] of Object.entries(RIGS[base]) as [View, Rig][]) {
+      const p = (views[view] = buildPuppet(this, rig));
+      sprite.add(p.root.setVisible(view === 'side'));
     }
+    const w = base === 'jabali' ? CELL * 1.1 : base === 'rata' ? CELL * 0.95 : CELL * 0.8;
     const shadow = this.add.ellipse(0, 0, w * 0.7, CELL * 0.22, 0x000000, 0.3);
     const size = base === 'guardia' ? 1 : 1.1 - (pace - 0.85) * 0.66; // the slow ones are the big ones
     const pose = base === 'guardia' ? this.add.image(0, 0, 'guardia-dive').setOrigin(0.5, 0.8).setVisible(false) : undefined;
     return {
-      pose, base, sprite, parts, shadow, sx: scale * size, sy: scale * size, phase: Math.random() * 6, pop: 0, right: true,
+      pose, base, sprite, views, view: 'side', shadow, sx: size, sy: size, phase: Math.random() * 6, pop: 0, right: true, boing: 0, hurt: 0,
       seed: Math.random() * 10, head: 0, tilt: 0, speed: 0, tint: base === 'guardia' ? 0xffffff : COATS[id % COATS.length],
     };
   }
@@ -353,7 +427,9 @@ export class GameScene extends Phaser.Scene {
     const p = this.s.powerUp;
     if (p && this.powerUpSprite?.name !== p.kind) {
       this.powerUpSprite?.destroy();
-      this.powerUpSprite = this.add.text(px(p.x), px(p.y), POWER_UP_ICON[p.kind], { fontSize: '48px' }).setOrigin(0.5).setDepth(px(p.y)).setName(p.kind);
+      const drawn = `powerup-${p.kind}`; // art/mate.png, art/credencial.png; the emoji until they exist
+      this.powerUpSprite = (this.textures.exists(drawn) ? fit(this.add.image(px(p.x), px(p.y), drawn), CELL * 0.9, CELL * 0.9)
+        : this.add.text(px(p.x), px(p.y), POWER_UP_ICON[p.kind], { fontSize: '48px' })).setOrigin(0.5).setDepth(px(p.y)).setName(p.kind);
       this.tweens.add({ targets: this.powerUpSprite, y: '-=8', yoyo: true, repeat: -1, duration: 400 });
     }
     if (!p && this.powerUpSprite) {
@@ -378,13 +454,15 @@ export class GameScene extends Phaser.Scene {
     m.setAlpha(gx > m.x - 40 && gy > m.y - 60 ? 0.25 : 0.92);
   }
 
-  /** The train or the Tornabús: its lane blinks during the warning, then it drives across kicking up dust. */
+  /** The train, the Tornabús or a march: its lane blinks during the warning, then it comes across. */
   private drawVehicle() {
     const v = this.s.vehicle;
     this.laneWarn.clear();
-    if (!v) {
+    if (v?.kind !== 'march') this.clearMarch();
+    if (!v || v.kind === 'march') {
       this.vehicleSprite?.destroy();
       this.vehicleSprite = undefined;
+      if (v) this.drawMarch(v);
       return;
     }
     const tex = v.kind === 'bus' ? 'tornabus' : v.variant ? 'tecnotren' : 'tren-mitre';
@@ -400,6 +478,52 @@ export class GameScene extends Phaser.Scene {
       const on = Math.floor(this.time.now / 150) % 2 === 0;
       this.laneWarn.fillStyle(0xf25c54, on ? 0.35 : 0.1).fillRect(0, px(v.y - 0.6), this.scale.width, px(1.2));
     } else if (Math.random() < 0.35) this.dust(px(v.x - (v.dir * v.length) / 2), ground);
+  }
+
+  /**
+   * A march: a crowd of militant puppets walking down the street behind a banner, side-on when it goes across, from
+   * the front when it comes down and from behind when it goes up.
+   */
+  private drawMarch(v: Vehicle) {
+    const wide = VEHICLE_HALF_WIDTH.march;
+    if (v.warn > 0) {
+      const on = Math.floor(this.time.now / 150) % 2 === 0;
+      this.laneWarn.fillStyle(0xf25c54, on ? 0.35 : 0.1);
+      if (v.vertical) this.laneWarn.fillRect(px(v.x - wide), CELL, px(wide * 2), px(ROWS - 1));
+      else this.laneWarn.fillRect(0, px(v.y - wide), px(COLS), px(wide * 2));
+      return;
+    }
+    const view: View = v.vertical ? (v.dir > 0 ? 'front' : 'back') : 'side';
+    if (!this.march) {
+      const people = CROWD.map(([along, across, face, item], i) => {
+        const sprite = this.add.container(0, 0), views: Marcher['views'] = {};
+        for (const [k, rig] of Object.entries(militante(face, item)) as [View, Rig][]) sprite.add((views[k] = buildPuppet(this, rig)).root);
+        for (const p of Object.values(views)) for (const j of p.joints) j.img.setTint(j.far ? shade(COATS[i % COATS.length]) : COATS[i % COATS.length]);
+        return { sprite, views, along, across, phase: i * 0.37 };
+      });
+      this.march = { people, banner: this.add.image(0, 0, 'marcha-4').setOrigin(0.5, 0.95) };
+    }
+    const t = this.time.now / 1000;
+    const at = (along: number, across: number) => (v.vertical ? { x: v.x + across, y: v.y + along * v.dir } : { x: v.x + along * v.dir, y: v.y + across });
+    for (const m of this.march.people) {
+      const { x, y } = at(m.along, m.across), feet = px(y) + CELL * 0.35;
+      for (const [k, p] of Object.entries(m.views) as [View, Puppet][]) p.root.setVisible(k === view);
+      posePuppet(m.views[view]!, view, t * 1.9 + m.phase, 0.9, Math.sin(t * 6 + m.phase * 5) * 0.08, 0, t + m.phase); // they chant
+      m.sprite.setPosition(px(x), feet).setDepth(feet).setScale(view === 'side' && v.dir < 0 ? -1 : 1, 1);
+    }
+    // The banner leads, held up by the front row: its cloth from the front or the back, its edge side-on.
+    // Side-on a banner is only its edge, so it shows from the front or behind, its poles on the ground just ahead.
+    // It sits just ahead of the front row (along 0.9), as wide as their outstretched arms, so its poles are in their hands.
+    const lead = at(1.0, 0), feet = px(lead.y) + CELL * 0.35, b = this.march.banner.setVisible(view !== 'side');
+    // never mirrored: from behind it still reads EDUCACIÓN PÚBLICA
+    b.setScale((CELL * 1.7) / b.width).setPosition(px(lead.x), feet + Math.abs(Math.sin(t * 6)) * -2).setDepth(feet);
+    if (Math.random() < 0.25) this.dust(px(at(-1.4, (Math.random() - 0.5) * 1.4).x), px(at(-1.4, 0).y) + CELL * 0.35);
+  }
+
+  private clearMarch() {
+    this.march?.people.forEach((m) => m.sprite.destroy());
+    this.march?.banner.destroy();
+    this.march = undefined;
   }
 
   // ---------- minimap ----------
@@ -444,26 +568,25 @@ export class GameScene extends Phaser.Scene {
     this.minimapLabel.setText(zoneFor(this.s.level).name.toUpperCase());
   }
 
-  /** Cartoon motion from velocity: lean and squash while moving; puppets swing legs and arms, the rat hops. */
+  /** Cartoon motion from velocity: lean and squash while moving, legs and arms walking with key poses. */
   private animate(a: Actor, b: Body, dt: number, topSpeed: number, mode: string, guardDistance = Infinity) {
     const speed = Math.hypot(b.vx, b.vy);
     const now = this.time.now / 1000 + a.seed;
     const k = Math.min(1, speed / topSpeed);
-    a.phase += dt * (4 + speed * 3.2);
-    const rig = a.base === 'rata' ? undefined : RIGS[a.base];
-    const hop = Math.abs(Math.sin(a.phase)) * k * (rig ? 0.3 : 1); // puppets walk with their legs, the rat hops
+    const puppet = this.turn(a, b, mode);
+    const bob = stride(a.phase / (Math.PI * 2)).bob * k; // hips: low after each footfall, high on the push
     if (a === this.guard) a.right = this.s.guard.side > 0; // the drawing looks where the net goes
     else if (Math.abs(b.vx) > 0.15) a.right = b.vx > 0;
-    let x = px(b.x), angle = (rig ? 0 : Math.sin(a.phase) * 8 * k) + b.vx * 1.5;
+    let x = px(b.x), angle = b.vx * 1.5;
     const y = px(b.y) + CELL * 0.35;
-    let stretchX = 1 + (1 - hop) * 0.06 * k, stretchY = 1 - (1 - hop) * 0.06 * k;
-    let tint: number | undefined, head = Math.sin(a.phase * 2) * 0.06 * k, legSwing = 0.45 * k, legSpeed = 1;
-    if (mode === 'windup') { // trembles, turns red and lowers the head before charging
+    let stretchX = 1 - bob * 0.025, stretchY = 1 + bob * 0.04;
+    let tint: number | undefined, head = -bob * 0.05, swing = k, rate = 1, crouch = 0;
+    if (mode === 'windup') { // trembles, turns red, lowers the head and paws the ground before charging
       x += Math.sin(this.time.now / 18) * 4;
       tint = 0xff9090;
-      [stretchX, stretchY, angle, head, legSwing, legSpeed] = [1.08, 0.92, 0, 0.3, 0.5, 3];
+      [stretchX, stretchY, angle, head, swing, rate] = [1.08, 0.92, 0, 0.3, 0.9, 4];
     } else if (mode === 'charge') {
-      [stretchX, stretchY, head, legSwing, legSpeed] = [1.15, 0.9, 0.25, 0.8, 1.6];
+      [stretchX, stretchY, head, swing, rate] = [1.15, 0.9, 0.25, 1.5, 1.6];
       angle = b.vx * 0.8;
       if (Math.random() < 0.5) this.dust(x, y);
     } else if (mode === 'tired') {
@@ -473,54 +596,100 @@ export class GameScene extends Phaser.Scene {
     } else if (mode === 'stun') { // knocked over: wobbles and flails
       angle = Math.sin(this.time.now / 40) * 20;
       tint = 0xffb0b0;
-      [head, legSwing, legSpeed] = [Math.sin(this.time.now / 70) * 0.3, 1.1, 0];
-    } else if (mode === 'dive' || mode === 'land') { // drawn with the whole-body pose (below), not the puppet
+      [head, swing, rate] = [Math.sin(this.time.now / 70) * 0.3, 1.8, 3];
+    } else if (mode === 'dive' && this.s.guard.dive > DIVE_TIME - COIL_TIME) { // anticipation: coils and leans back
+      [stretchX, stretchY, head, swing, crouch] = [1.14, puppet.knees ? 0.88 : 0.8, 0.25, 0, 1];
+      angle = a.right ? -14 : 14;
+    } else if (mode === 'dive' || mode === 'land') { // drawn with the whole-body pose (drawPose), not the puppet
       if (mode === 'dive' && Math.random() < 0.6) this.dust(x, y);
     } else if (mode === 'crouch') { // squats to put the trap down, then springs back up
       const c = Math.sin((1 - this.s.guard.crouch / CROUCH_TIME) * Math.PI);
-      [stretchX, stretchY, head, legSwing, legSpeed] = [1 + 0.1 * c, 1 - 0.25 * c, 0.35 * c, 0, 0];
+      [stretchX, stretchY, head, swing, crouch] = [1 + 0.1 * c, 1 - (puppet.knees ? 0.1 : 0.25) * c, 0.35 * c, 0, c];
     } else if (mode === 'graze') { // nose down, rooting; every few seconds a head shake
-      legSwing = 0;
+      swing = 0;
       head = now % 3 < 0.35 ? Math.sin(now * 40) * 0.25 : 0.45 + Math.sin(now * 11) * 0.08;
     } else if (mode === 'dash' && Math.random() < 0.3) this.dust(x, y);
     else if (mode === 'walk' && a.base === 'jabali' && guardDistance < 4.5) head = -0.15; // head up: it has seen you
     if (mode === 'walk' && speed < 0.3) stretchY *= 1 + Math.sin(now * 2.5) * 0.02; // breathing when still
     if (a.speed - speed > dt * 6 && speed > 1) this.dust(x, y); // skids when it brakes hard
     a.speed = speed;
+    a.phase += dt * (4 + speed * 3.2) * rate;
+    a.boing = Math.max(0, a.boing - dt * 3);
+    const wobble = Math.sin(a.boing * Math.PI * 3) * 0.12 * a.boing; // damped spring after getting up or turning
+    stretchY *= 1 + wobble;
+    stretchX *= 1 - wobble * 0.6;
     // Blend toward the new pose: no snapping between walk, root, alert, charge.
     const blend = 1 - Math.exp(-dt * (mode === 'walk' || mode === 'flee' || mode === 'charge' ? 12 : 40)); // shakes stay sharp
     a.head += (head - a.head) * blend;
     a.tilt += (angle - a.tilt) * blend;
     [head, angle] = [a.head, a.tilt];
-    if (rig) {
-      const t = mode === 'windup' || mode === 'stun' ? this.time.now / 60 : a.phase * legSpeed;
-      for (const part of rig.parts) {
-        const img = a.parts.get(part.key)!;
-        if (part.role === 'swing') img.setRotation(Math.sin(t + part.phase!) * legSwing * part.amp!);
-        if (part.role === 'head') img.setRotation(head);
-        if (part.role === 'body') img.setY(img.getData('y0') - Math.abs(Math.cos(a.phase)) * 6 * k); // bounces on the legs
-      }
-    }
-    a.parts.forEach((img) => img.setTint(tint ?? a.tint));
-    a.sprite.setPosition(x, y - hop * CELL * 0.18).setAngle(angle).setDepth(y)
-      .setScale(a.sx * stretchX * a.pop * (a.right ? 1 : -1), a.sy * stretchY * a.pop);
-    a.shadow.setPosition(x, y).setDepth(y - 1).setScale((1 - hop * 0.25) * a.pop);
-    if (a.pose) this.drawPose(a, x, y, mode);
+    const t = tint ?? a.tint;
+    posePuppet(puppet, a.view, a.phase / (Math.PI * 2), swing, head, crouch, now);
+    for (const j of puppet.joints) j.img.setTint(j.far ? shade(t) : t);
+    a.sprite.setPosition(x, y).setAngle(angle).setDepth(y)
+      .setScale(a.sx * stretchX * a.pop * (a.right || a.view !== 'side' ? 1 : -1), a.sy * stretchY * a.pop);
+    a.shadow.setPosition(x, y).setDepth(y - 1).setScale(a.pop);
+    if (a.pose) this.drawPose(a, x, y, mode, dt);
   }
 
-  /** Dive: flying, tilted the way he jumped. Land: face down on the grass. Otherwise the puppet is shown. */
-  private drawPose(a: Actor, x: number, y: number, mode: string) {
-    const posed = mode === 'dive' || mode === 'land';
-    a.sprite.setVisible(!posed);
-    a.pose!.setVisible(posed);
-    if (!posed) return;
-    const g = this.s.guard, side = a.right ? 1 : -1;
-    const tilt = mode === 'dive' ? (Math.atan2(g.face.y, Math.abs(g.face.x)) * 180) / Math.PI * 0.8 * side : 0;
-    a.pose!.setTexture(mode === 'dive' ? 'guardia-dive' : 'guardia-land').setFlipX(!a.right).setAngle(tilt)
-      .setPosition(x, y - (mode === 'dive' ? CELL * 0.35 : 0)).setDepth(y).setTint(a.tint);
-    a.pose!.setScale((CELL * 1.9) / a.pose!.width);
-    a.shadow.setScale(1.6, 1);
+  /** Side, front or back, from the way it walks; standing still or busy it keeps the last one. Returns that puppet. */
+  private turn(a: Actor, b: Body, mode: string): Puppet {
+    const [ax, ay] = [Math.abs(b.vx), Math.abs(b.vy)];
+    let view = a.view;
+    if (mode === 'crouch' || mode === 'dive' || mode === 'land') view = 'side'; // the trap goes to his side; the dive is drawn side-on
+    else if (['walk', 'flee', 'charge', 'tired', 'dash'].includes(mode) && ax + ay > 0.4) {
+      if (ay > ax * 1.4) view = b.vy > 0 ? 'front' : 'back';
+      else if (ax > ay * 0.9) view = 'side'; // in between: keeps the last one, so diagonals don't flicker
+    }
+    if (!a.views[view]) view = 'side';
+    if (view !== a.view) {
+      a.views[a.view]!.root.setVisible(false);
+      a.views[view]!.root.setVisible(true);
+      a.view = view;
+      a.boing = Math.max(a.boing, 0.5); // a little squash hides the swap
+    }
+    return a.views[view]!;
   }
+
+  /**
+   * Whole-body drawings instead of the puppet, when there is one. Dive: stretched by the jump, toward where he jumped
+   * (side-on and tilted for diagonals, from the front or the back when he jumps down or up). Land: squashed on the
+   * grass, then bounces back. Hit by a charge or a train: flies back, thuds down and lies on his back seeing stars.
+   */
+  private drawPose(a: Actor, x: number, y: number, mode: string, dt: number) {
+    const g = this.s.guard, pose = a.pose!;
+    a.hurt = mode === 'stun' ? a.hurt + dt : 0;
+    const view = Math.abs(g.face.y) > Math.abs(g.face.x) * 1.4 ? (g.face.y > 0 ? '-frente' : '-espaldas') : '';
+    let key = mode === 'land' ? 'guardia-land' : mode === 'dive' && g.dive <= DIVE_TIME - COIL_TIME ? 'guardia-dive' : '';
+    if (key && this.textures.exists(key + view)) key += view;
+    if (mode === 'stun') key = a.hurt < HURT_FLIGHT ? 'guardia-golpe-vuela' : 'guardia-golpe-tirado';
+    const posed = !!key && this.textures.exists(key);
+    if (pose.visible && !posed) a.boing = 1; // springs back up
+    a.sprite.setVisible(!posed);
+    pose.setVisible(posed);
+    if (!posed) return;
+    const side = !key.endsWith('-frente') && !key.endsWith('-espaldas');
+    let tilt = 0, sx = 1, sy = 1, lift = 0, flip = !a.right;
+    if (mode === 'dive') {
+      if (side) tilt = (Math.atan2(g.face.y, Math.abs(g.face.x)) * 180) / Math.PI * 0.8 * (a.right ? 1 : -1);
+      const t = 1 - g.dive / (DIVE_TIME - COIL_TIME); // 0 at take-off, 1 touching down
+      [sx, sy, lift] = [1.2 - 0.2 * t, 0.86 + 0.14 * t, CELL * 0.35];
+    } else if (mode === 'land' || a.hurt >= HURT_FLIGHT) { // squashed by the fall, bounces back
+      const since = mode === 'land' ? LAND_TIME - g.land : a.hurt - HURT_FLIGHT;
+      sy = 0.72 + 0.28 * Phaser.Math.Easing.Back.Out(Math.min(1, since / 0.3));
+      sx = 1 + (1 - sy) * 0.7;
+      if (mode === 'stun') flip = g.vx > 0; // lands the way he was thrown
+    } else { // thrown back: an arc off the ground, spinning a little, his back to where he is going
+      const t = a.hurt / HURT_FLIGHT;
+      [lift, tilt, flip] = [Math.sin(t * Math.PI) * CELL * 0.6, (g.vx > 0 ? 1 : -1) * 25 * t, g.vx > 0];
+    }
+    pose.setTexture(key);
+    const scale = (CELL * POSE_SIZE[key]) / Math.max(pose.width, pose.height);
+    pose.setFlipX(side && flip).setAngle(tilt).setPosition(x, y - lift).setDepth(y)
+      .setTint(a.tint).setScale(scale * sx, scale * sy);
+    a.shadow.setScale(1.6 - lift / CELL, 1);
+  }
+
 
   /** A dotted line on the floor to where a dive would land; orange when an animal is in the way. */
   private drawAim() {
@@ -569,24 +738,24 @@ export class GameScene extends Phaser.Scene {
     const left = trapsLeft(this.s);
     this.stock.forEach((t, i) => t.setVisible(i < this.s.traps.length).setAlpha(i < left ? 1 : 0.25));
     const clock = Math.ceil(this.s.clock);
-    this.hud.clock.setText(`⏱${clock}`).setColor(clock <= 15 ? COLORS.danger : COLORS.fg);
+    this.hud.clock.setText(`${clock}`).setColor(clock <= 15 ? COLORS.danger : COLORS.fg);
     this.hud.score.setText(`${this.s.score} PTS`);
     const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
-    this.hud.level.setText(`NIVEL ${this.s.level}`);
+    this.hud.level.setText(`${freeRoam ? 'LIBRE   ' : infiniteLives ? 'INMORTAL   ' : ''}NIVEL ${this.s.level}`);
+  }
+
+  /** The heart that was just lost jumps and fades, with a "-1 VIDA" next to it. */
+  private heartLost() {
+    const h = this.hearts[this.s.lives];
+    if (!h) return;
+    this.tweens.add({ targets: h, scale: h.scale * 1.8, yoyo: true, duration: 180, ease: 'Quad.easeOut' });
+    this.floatText(h.x + 40, h.y + 40, '-1 VIDA', COLORS.danger);
   }
 
   private floatText(x: number, y: number, msg: string, color: string) {
     const t = this.add.text(x, y, msg, textStyle(20, color)).setOrigin(0.5).setDepth(1500);
     this.tweens.add({ targets: t, y: y - 60, alpha: 0, duration: 900, onComplete: () => t.destroy() });
-  }
-
-  private burst(x: number, y: number) {
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const dot = this.add.rectangle(x, y, 8, 8, i % 2 ? 0xe8a33d : 0xf4ecd8).setDepth(1500);
-      this.tweens.add({ targets: dot, x: x + Math.cos(a) * 60, y: y + Math.sin(a) * 60, alpha: 0, duration: 400, onComplete: () => dot.destroy() });
-    }
   }
 
   private banner(msg: string, color = COLORS.fg) {

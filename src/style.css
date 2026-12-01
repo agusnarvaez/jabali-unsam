@@ -1,13 +1,20 @@
 :root { --bg: #1b1b24; --fg: #f4ecd8; --accent: #e8a33d; --danger: #f25c54; --panel: #2b2b38; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: 'Press Start 2P', monospace; }
-body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; touch-action: none; user-select: none; }
+body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; touch-action: none; user-select: none; background: none; }
+/* What the 5:4 game leaves around it: the menu illustration, blurred and dimmed (MenuScene fills its own edges the same way).
+   body has no background so this shows over html's; inset < 0 hides the blur's soft edge. */
+body::before {
+  content: ''; position: fixed; inset: -40px; z-index: -1;
+  background: url(/assets/menu.webp) center / cover; filter: blur(16px) brightness(.5);
+}
 #game { flex: 1; min-height: 0; }
 canvas { display: block; }
 
-/* Touch controls: below the board in portrait, floating over it in landscape. Hidden with a mouse. */
+/* Touch controls: below the board in portrait, floating over it in landscape. Shown when body has .touch (ui.ts:
+   on by default on touch screens, CONFIGURACIÓN can force them on or off). */
 #controls { display: none; justify-content: space-between; align-items: center; padding: 8px 20px calc(8px + env(safe-area-inset-bottom)); }
-@media (pointer: coarse) { #controls { display: flex; } }
+body.touch #controls { display: flex; }
 @media (pointer: coarse) and (orientation: landscape) {
   #controls { position: fixed; inset: auto 0 0 0; pointer-events: none; opacity: .75; }
   #controls button { pointer-events: auto; }
@@ -18,10 +25,22 @@ canvas { display: block; }
 .dpad [data-dir=right] { grid-area: 2 / 3; }
 .dpad [data-dir=down] { grid-area: 3 / 2; }
 #controls button { font: inherit; color: var(--fg); background: var(--panel); border: 3px solid var(--fg); border-radius: 10px; }
-#controls button:active { background: var(--accent); color: var(--bg); }
+#controls button:active, #controls button.on { background: var(--accent); color: var(--bg); }
+#controls .dpad { touch-action: none; pointer-events: auto; }
+#controls .dpad button { pointer-events: none; } /* the pad itself takes the touches (controls.ts) */
 #controls .actions { display: flex; align-items: flex-end; gap: 12px; }
 #controls .trap { width: 80px; height: 80px; border-radius: 50%; font-size: 10px; }
 #controls .tackle { width: 110px; height: 110px; border-radius: 50%; font-size: 14px; border-color: var(--accent); margin-bottom: 30px; }
+/* Menus need one button: TRAMPA hides and TACLEAR becomes OK (GameScene sets body.playing). */
+body:not(.playing) #controls .trap, body:not(.playing) #controls .in-game, body.playing #controls .in-menu { display: none; }
+/* Narrow phones in portrait: everything fits across (pad 3×50 + TRAMPA + TACLEAR). */
+@media (max-width: 420px) {
+  #controls { padding-left: 12px; padding-right: 12px; }
+  .dpad { grid-template: repeat(3, 50px) / repeat(3, 50px); }
+  #controls .actions { gap: 8px; }
+  #controls .trap { width: 70px; height: 70px; font-size: 9px; }
+  #controls .tackle { width: 96px; height: 96px; font-size: 12px; }
+}
 
 dialog { background: var(--panel); color: var(--fg); border: 4px solid var(--accent); border-radius: 12px; width: min(420px, 92vw); font-size: 12px; line-height: 1.6; }
 dialog::backdrop { background: #000a; }
@@ -31,7 +50,40 @@ dialog input { display: block; width: 100%; margin-top: 4px; padding: 10px; font
 dialog button { font: inherit; padding: 10px 12px; border-radius: 6px; border: 2px solid var(--fg); background: var(--bg); color: var(--fg); cursor: pointer; }
 dialog button.primary { width: 100%; background: var(--accent); color: var(--bg); border-color: var(--accent); }
 dialog button.link { background: none; border: none; text-decoration: underline; padding: 6px 0; display: block; }
-dialog .row { display: flex; gap: 8px; }
-dialog .row button { flex: 1; }
+dialog .row { display: flex; gap: 6px; }
+dialog .row button { flex: 1; padding-inline: 6px; } /* room for "Crear cuenta" with its icon on one line */
 dialog .sep { text-align: center; opacity: .7; }
-#auth-error { color: var(--danger); min-height: 1em; }
+#auth-error, #contribute-msg.error { color: var(--danger); }
+#auth-error, #contribute-msg { min-height: 1em; }
+dialog a { color: var(--accent); }
+dialog .hint { opacity: .8; font-size: 10px; }
+
+/* Polaroids in the side bands that a 5:4 game leaves on wide screens. The band is (100vw - 125dvh) / 2 wide
+   (the canvas is 1.25 times the screen height); with less than 180 px there is no room and they hide. */
+.polaroids {
+  position: fixed; top: 0; bottom: 0; width: calc((100vw - 125dvh) / 2); container-type: inline-size;
+  display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; pointer-events: none;
+}
+.polaroids.left { left: 0; }
+.polaroids.right { right: 0; }
+.polaroid {
+  width: min(80cqw, 250px); margin: 0; padding: 10px 10px 0; background: #f4ecd8; border-radius: 2px;
+  box-shadow: 0 8px 20px #0009; transform: rotate(-4deg);
+}
+.polaroid:nth-child(2) { transform: rotate(3deg); }
+.polaroids.right .polaroid { transform: rotate(4deg); }
+.polaroids.right .polaroid:nth-child(2) { transform: rotate(-3deg); }
+.polaroid .foto { /* the gradient is an undeveloped photo, shown until art/polaroid-N.png exists */
+  aspect-ratio: 1; background: var(--foto) center / cover, linear-gradient(140deg, #4a4339, #26221d);
+}
+.polaroid figcaption { font: 600 clamp(16px, 9cqw, 22px)/1.1 Caveat, cursive; color: #2b2b38; text-align: center; padding: 8px 2px 12px; }
+@container (max-width: 179px) { .polaroid { display: none; } }
+@media (max-height: 620px) { .polaroid:nth-child(2) { display: none; } }
+
+/* Every button has an icon (CONTRIBUTING.md). In the dialogs, data-icon="name" puts the menu's pixel icon
+   (src/scenes/icons.ts, set as --icon by main.ts) before the text, in the text colour. */
+[data-icon]::before {
+  content: ''; display: inline-block; width: 1.3em; height: 1.3em; margin-right: .5em; vertical-align: -.3em;
+  background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+.g-logo { display: inline-flex; padding: 3px; margin-right: .6em; vertical-align: -.4em; background: #fff; border-radius: 50%; }
