@@ -18,8 +18,8 @@ pnpm dev
 
 Sin `.env` el juego corre en modo invitado (sin login ni ranking).
 
-Con Claude Code (app de escritorio), `.claude/launch.json` levanta `pnpm dev` en el puerto 5173 y lo abre en el
-panel del navegador, sin abrir una terminal.
+Con Claude Code (app de escritorio), `.claude/launch.json` levanta `pnpm dev` en el puerto 5173 (o `build`: el build de
+producción con `pnpm preview` en el 4173, para probar el service worker) y lo abre en el panel del navegador.
 
 ### Atajos de desarrollo
 
@@ -81,7 +81,11 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 - `src/story.ts`: las zonas del campus en orden (`CAMPUS`): fondo, obstáculos calcados, posición en el minimapa,
   carriles del tren o el Tornabús y el texto de cada una.
 - `src/config.ts`: todos los números del juego (tiempo, puntos, vidas, velocidades, vehículos).
-- `src/ui/`: controles táctiles (DOM) y los diálogos de login y de SUMÁ CÓDIGO O ARTE.
+- `src/ui/`: controles táctiles (DOM), los diálogos de login y de SUMÁ CÓDIGO O ARTE, e `src/ui/install.ts` (INSTALAR APP y
+  el registro del service worker).
+- `public/sw.js`: service worker. Guarda una copia del juego para que abra rápido y sin conexión después de la primera
+  visita (sólo en el build publicado; con `pnpm dev` no se registra). La página siempre se pide a la red primero, así
+  cada deploy se ve en la siguiente carga.
 - `src/firebase/`: auth, apodos y ranking.
 - `scripts/import-art.mjs`: pasa el arte de `art/` (personajes por partes, fondos, vehículos) a `public/assets`.
 - `scripts/optimize-assets.mjs`: pasa los assets del TP original a WebP y genera los íconos.

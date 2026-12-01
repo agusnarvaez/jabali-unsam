@@ -4,6 +4,7 @@ import { logout, onPlayer, type Player } from '../firebase/player';
 import { openAuth } from '../ui/authDialog';
 import { openContribute } from '../ui/contributeDialog';
 import { onControl } from '../ui/controls';
+import { canOfferInstall, install } from '../ui/install';
 import {
   COLORS, effectsOn, fit, FONT, isMuted, soundButton, textStyle, toggleEffects, toggleMute, toggleTouch, touchOn,
   wholeArt,
@@ -72,6 +73,7 @@ export class MenuScene extends Phaser.Scene {
           else void openAuth(); // also asks for the nickname if the account has none yet
         },
       },
+      ...(canOfferInstall() ? [{ icon: (): Icon => 'download', label: () => 'INSTALAR APP', action: () => void install().then((how) => how && this.toast(how)) }] : []),
       { icon: () => 'gear', label: () => 'CONFIGURACIÓN', action: () => this.showItems(this.configItems) },
       // Asks for code or art (a GitHub invitation), not money: the name and the icon say so.
       ...(firebaseEnabled ? [{ icon: (): Icon => 'code', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void openContribute() }] : []),
