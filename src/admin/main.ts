@@ -7,9 +7,10 @@ import {
 } from 'firebase/firestore';
 import { auth, db, firebaseEnabled } from '../firebase/app';
 import { loginGoogle, logout, playerUid } from '../firebase/player';
-import { ROLES, SCHOOLS, type Profile } from '../logic/unsam';
+import { ROLES, SCHOOLS, careerLabel, type Profile } from '../logic/unsam';
 import { statsDay, topScores } from '../firebase/scores';
 import { iconMask, type Icon } from '../scenes/icons';
+import { busy } from '../ui/busy';
 
 type Role = 'admin' | 'mod';
 type Child = Node | string | number;
@@ -30,7 +31,7 @@ function button(label: string, icon: Icon, onclick: () => unknown, className = '
   b.style.setProperty('--icon', iconMask(icon));
   b.onclick = async () => {
     b.disabled = true;
-    try { await onclick(); } catch (err) { alert(`No se pudo: ${(err as Error).message}`); } finally { b.disabled = false; }
+    try { await busy(b, async () => onclick()); } catch (err) { alert(`No se pudo: ${(err as Error).message}`); } finally { b.disabled = false; }
   };
   return b;
 }
@@ -134,7 +135,8 @@ async function community(): Promise<Child[]> {
     return table(['', 'Jugadores'], [...n].sort((a, b) => b[1] - a[1]).map(([k, c]) => [names[k] ?? k, c]));
   };
   return [el('p', {}, `${profiles.length} jugadores con perfil UNSAM verificado.`),
-    el('h2', {}, 'Por rol'), tally((p) => p.role, ROLES), el('h2', {}, 'Por escuela'), tally((p) => p.school, SCHOOLS)];
+    el('h2', {}, 'Por rol'), tally((p) => p.role, ROLES), el('h2', {}, 'Por escuela'), tally((p) => p.school, SCHOOLS),
+    el('h2', {}, 'Por carrera'), tally((p) => p.school + ' · ' + (careerLabel(p.school, p.career) ?? p.career), {} as Record<string, string>)];
 }
 
 async function mods(): Promise<Child[]> {
@@ -172,7 +174,7 @@ type Tab = keyof typeof TABS;
 let role: Role | null = null;
 async function render(tab: Tab) {
   tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-  view.replaceChildren(el('p', {}, 'Cargando...'));
+  view.replaceChildren(el('p', { className: 'loading' }, 'Cargando...'));
   try {
     const kids = await TABS[tab].load();
     view.replaceChildren(el('h2', {}, TABS[tab].label), ...kids.map((k) => (k instanceof Node ? k : String(k))));
@@ -189,6 +191,7 @@ function signedOut(text = '') {
 }
 
 logoutBtn.style.setProperty('--icon', iconMask('logout'));
+document.documentElement.style.setProperty('--icon-spin', iconMask('retry')); // busy buttons (style.css)
 logoutBtn.onclick = () => logout();
 if (!firebaseEnabled) view.replaceChildren(el('p', { className: 'error' }, 'Falta la config de Firebase (.env).'));
 else onAuthStateChanged(auth!, async (user) => {

@@ -1,7 +1,7 @@
 import { deleteProfile, getProfile, linkAccount, listAliases, saveProfile, unlink } from '../firebase/accounts';
 import { auth } from '../firebase/app';
 import { getPlayer, logout } from '../firebase/player';
-import { ROLES, SCHOOLS, isUnsamEmail, type Profile, type School, type UnsamRole } from '../logic/unsam';
+import { ROLES, SCHOOLS, careersOf, isUnsamEmail, type Profile, type School, type UnsamRole } from '../logic/unsam';
 import { iconMask } from '../scenes/icons';
 import { busy } from './busy';
 
@@ -16,6 +16,14 @@ const thisYear = new Date().getFullYear();
 select('role').append(...Object.entries(ROLES).map(([value, label]) => new Option(label, value)));
 select('school').append(...Object.entries(SCHOOLS).map(([value, label]) => new Option(label, value)));
 input('year').max = String(thisYear);
+
+/** The career list follows the school; keeps the chosen career if the new school has it too. */
+function fillCareers(career?: string) {
+  const options = careersOf(select('school').value as School);
+  select('career').replaceChildren(...Object.entries(options).map(([value, label]) => new Option(label, value)));
+  select('career').value = career && career in options ? career : Object.keys(options)[0];
+}
+select('school').onchange = () => fillCareers(select('career').value);
 
 function say(text: string, kind: 'error' | 'loading' | '' = '') {
   msg.textContent = text;
@@ -52,7 +60,7 @@ async function refresh() {
   $('#account-profile').hidden = !via;
   select('role').value = profile?.role ?? 'estudiante';
   select('school').value = profile?.school ?? 'ECyT';
-  input('career').value = profile?.career ?? '';
+  fillCareers(profile?.career);
   input('year').value = String(profile?.year ?? thisYear);
   $('#account-delete').hidden = !profile;
 }
@@ -89,7 +97,7 @@ $('#account-save').onclick = (e) => run(async () => {
   if (!Number.isInteger(year) || year < 1960 || year > thisYear) throw new Error('Revisá el año de ingreso');
   const profile: Profile = {
     role: select('role').value as UnsamRole, school: select('school').value as School,
-    career: input('career').value.trim().slice(0, 60), year, via: via!,
+    career: select('career').value, year, via: via!,
   };
   await saveProfile(getPlayer()!.uid, profile);
   say('Perfil guardado.');

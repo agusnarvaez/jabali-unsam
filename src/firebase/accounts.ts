@@ -1,7 +1,7 @@
 import { deleteApp } from 'firebase/app';
 import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, where, writeBatch } from 'firebase/firestore';
-import { isUnsamEmail, schoolTag, type Profile } from '../logic/unsam';
+import { isUnsamEmail, rankingTags, type Profile } from '../logic/unsam';
 import { db, firebaseApp } from './app';
 import { getPlayer, reloadPlayer } from './player';
 
@@ -49,19 +49,20 @@ export async function getProfile(player: string) {
   return snap.exists() ? (snap.data() as Profile) : null;
 }
 
-/** Saves the UNSAM profile and moves the ranking tag to the new school (the rules allow a tag-only update). */
+/** Saves the UNSAM profile and moves the ranking tags to the new school and career (the rules allow a tags-only update). */
 export async function saveProfile(player: string, profile: Profile) {
   await setDoc(doc(db!, 'profiles', player), profile);
-  await retag(player, schoolTag(profile.school));
+  await retag(player, rankingTags(profile));
 }
 
 export async function deleteProfile(player: string) {
-  await retag(player, undefined); // first: the rules check the tag against the profile
+  await retag(player, {}); // first: the rules check the tags against the profile
   await deleteDoc(doc(db!, 'profiles', player));
 }
 
-async function retag(player: string, tag: string | undefined) {
+async function retag(player: string, tags: { tag?: string; career?: string }) {
   const ref = doc(db!, 'scores', player);
-  if ((await getDoc(ref)).exists()) await setDoc(ref, { tag: tag ?? deleteField() }, { merge: true });
+  if ((await getDoc(ref)).exists())
+    await setDoc(ref, { tag: tags.tag ?? deleteField(), career: tags.career ?? deleteField() }, { merge: true });
   await reloadPlayer();
 }

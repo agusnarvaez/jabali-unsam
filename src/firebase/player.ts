@@ -6,8 +6,8 @@ import { doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore
 import { auth, db } from './app';
 import type { School } from '../logic/unsam';
 
-/** uid is the player's, even when signed in with a linked account (aliases/{uid}); school is the UNSAM profile's. */
-export interface Player { uid: string; nickname: string | null; school?: School }
+/** uid is the player's, even when signed in with a linked account (aliases/{uid}); school and career, the UNSAM profile's. */
+export interface Player { uid: string; nickname: string | null; school?: School; career?: string }
 
 export const NICK_RE = /^[A-Za-z0-9_]{3,16}$/;
 
@@ -35,7 +35,7 @@ async function loadPlayer(user: User | null) {
   if (!user || !db) return setPlayer(null);
   const uid = await playerUid(user.uid);
   const [snap, profile] = await Promise.all([getDoc(doc(db, 'users', uid)), getDoc(doc(db, 'profiles', uid))]);
-  setPlayer({ uid, nickname: snap.exists() ? (snap.data().nickname as string) : null, school: profile.data()?.school as School | undefined });
+  setPlayer({ uid, nickname: snap.exists() ? (snap.data().nickname as string) : null, school: profile.data()?.school as School | undefined, career: profile.data()?.career as string | undefined });
 }
 /** Reloads the player after linking an account or changing the profile. */
 export const reloadPlayer = () => loadPlayer(auth!.currentUser);

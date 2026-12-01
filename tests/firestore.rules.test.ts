@@ -203,7 +203,7 @@ describe('linked accounts and UNSAM profile', () => {
   } as never).firestore() as unknown as Firestore;
   const ana = () => google('ana', 'ana@gmail.com');
   const anaUnsam = () => google('anaU', 'ana@estudiantes.unsam.edu.ar');
-  const profile = (via: string, extra = {}) => ({ role: 'estudiante', school: 'ECyT', career: 'Ingeniería', year: 2024, via, ...extra });
+  const profile = (via: string, extra = {}) => ({ role: 'estudiante', school: 'ECyT', career: 'lic-software', year: 2024, via, ...extra });
   // What linkAccount does: the player offers the link, the alias accepts and uses it up in one batch.
   async function link(alias = anaUnsam(), aliasUid = 'anaU', unsam = true) {
     await setDoc(doc(ana(), 'links', 'ana'), { alias: aliasUid });
@@ -253,27 +253,31 @@ describe('linked accounts and UNSAM profile', () => {
   it('signed in with the UNSAM account itself, no alias needed', async () => {
     const u = google('uni', 'uni@unsam.edu.ar');
     await claim(u, 'uni', 'Uni');
-    await assertSucceeds(setDoc(doc(u, 'profiles', 'uni'), profile('uni', { role: 'docente', school: 'EH' })));
+    await assertSucceeds(setDoc(doc(u, 'profiles', 'uni'), profile('uni', { role: 'docente', school: 'EH', career: 'posgrado' })));
   });
   it('rejects values off the lists', async () => {
     await link();
     const db = ana();
     await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { role: 'rector' })));
     await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { school: 'Harvard' })));
-    await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { career: 'x'.repeat(61) })));
+    await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { career: 'Ingeniería' }))); // free text
+    await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { career: 'lic-filosofia' }))); // not ECyT's
     await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { year: 3000 })));
     await assertFails(setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { email: 'ana@gmail.com' })));
   });
-  it('the ranking tag must be the profile school, and follows it without a new record', async () => {
+  it('the ranking tags must be the profile school and career, and follow them without a new record', async () => {
     await link();
     const db = ana();
-    await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), tag: 'ECyT' })); // no profile yet
+    const tags = (tag: string, career: string) => ({ tag, career });
+    await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), ...tags('ECyT', 'lic-software') })); // no profile
     await setDoc(doc(db, 'profiles', 'ana'), profile('anaU'));
-    await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), tag: 'EH' }));
-    await assertSucceeds(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), tag: 'ECyT' }));
-    await setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { school: 'EH' }));
-    await assertSucceeds(setDoc(doc(db, 'scores', 'ana'), { tag: 'EH' }, { merge: true }));
-    await assertFails(setDoc(doc(db, 'scores', 'ana'), { tag: 'EH', best: 9999 }, { merge: true }));
+    await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), ...tags('EH', 'lic-software') }));
+    await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), ...tags('ECyT', 'ing-electronica') }));
+    await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), tag: 'ECyT' })); // both or neither
+    await assertSucceeds(setDoc(doc(db, 'scores', 'ana'), { ...score(60, 2), ...tags('ECyT', 'lic-software') }));
+    await setDoc(doc(db, 'profiles', 'ana'), profile('anaU', { school: 'EH', career: 'lic-filosofia' }));
+    await assertSucceeds(setDoc(doc(db, 'scores', 'ana'), tags('EH', 'lic-filosofia'), { merge: true }));
+    await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...tags('EH', 'lic-filosofia'), best: 9999 }, { merge: true }));
   });
   it('an alias of the admin is the admin', async () => {
     await seedRole('ana', 'admin');
