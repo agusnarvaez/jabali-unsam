@@ -31,6 +31,16 @@ body.touch #controls { display: flex; }
 #controls .actions { display: flex; align-items: flex-end; gap: 12px; }
 #controls .trap { width: 80px; height: 80px; border-radius: 50%; font-size: 10px; }
 #controls .tackle { width: 110px; height: 110px; border-radius: 50%; font-size: 14px; border-color: var(--accent); margin-bottom: 30px; }
+/* Menus need one button: TRAMPA hides and TACLEAR becomes OK (GameScene sets body.playing). */
+body:not(.playing) #controls .trap, body:not(.playing) #controls .in-game, body.playing #controls .in-menu { display: none; }
+/* Narrow phones in portrait: everything fits across (pad 3×50 + TRAMPA + TACLEAR). */
+@media (max-width: 420px) {
+  #controls { padding-left: 12px; padding-right: 12px; }
+  .dpad { grid-template: repeat(3, 50px) / repeat(3, 50px); }
+  #controls .actions { gap: 8px; }
+  #controls .trap { width: 70px; height: 70px; font-size: 9px; }
+  #controls .tackle { width: 96px; height: 96px; font-size: 12px; }
+}
 
 dialog { background: var(--panel); color: var(--fg); border: 4px solid var(--accent); border-radius: 12px; width: min(420px, 92vw); font-size: 12px; line-height: 1.6; }
 dialog::backdrop { background: #000a; }
