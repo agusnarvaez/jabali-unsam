@@ -213,10 +213,12 @@ describe('animals', () => {
     const s = game(r);
     s.guard.x = -100; // out of the way so nobody gets caught
     s.enemies = Array.from({ length: 12 }, (_, id) => makeEnemy(id, id % 3 ? 'jabali' : 'rata', { x: 1 + id, y: 2 + (id % 9) }));
+    const out: unknown[] = []; // one expect at the end: one per step and body was most of the test's time
     for (let i = 0; i < 3000; i++) {
       step(s, NONE, STEP, r);
-      for (const e of s.enemies) expect(inBounds(e)).toBe(true);
+      for (const e of s.enemies) if (!inBounds(e)) out.push({ i, id: e.id, x: e.x, y: e.y });
     }
+    expect(out).toEqual([]);
   });
 
   it('jabalíes run away from a guard that comes close', () => {
@@ -372,10 +374,12 @@ describe('obstacles', () => {
     s.enemies = Array.from({ length: 10 }, (_, id) => makeEnemy(id, id % 3 ? 'jabali' : 'rata', { x: 1 + id * 1.3, y: 9 }));
     keepLevelAlive(s, 50);
     Object.assign(s.guard, { x: 7.5, y: 6.5 });
+    let closest = Infinity;
     for (let t = 0; t < 30; t += STEP) {
       step(s, { x: Math.cos(t), y: Math.sin(t * 0.7) }, STEP, r); // wander around everywhere
-      for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.3);
+      for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) closest = Math.min(closest, gap(o, b));
     }
+    expect(closest).toBeGreaterThan(0.3);
   });
 
   it('the guard walking into a tree stops at its edge', () => {
@@ -407,10 +411,12 @@ describe('obstacles', () => {
     s.enemies = Array.from({ length: 6 }, (_, id) => makeEnemy(id, id % 2 ? 'rata' : 'jabali', { x: 5 + id, y: 6 }));
     keepLevelAlive(s, 50);
     s.enemies.at(-1)!.x = 7.5;
+    let closest = Infinity;
     for (let t = 0; t < 20; t += STEP) {
       step(s, { x: Math.cos(t * 0.5), y: Math.sin(t * 0.3) }, STEP, r);
-      for (const b of [s.guard, ...s.enemies]) expect(gap(ring, b)).toBeGreaterThan(0.2);
+      for (const b of [s.guard, ...s.enemies]) closest = Math.min(closest, gap(ring, b));
     }
+    expect(closest).toBeGreaterThan(0.2);
   });
 
   it('sliding along an arena never makes anyone jump (Tornavía: the guard hopped past trees and got stuck at the edge)', () => {
@@ -446,6 +452,7 @@ describe('obstacles', () => {
 
 describe('drawn zones', () => {
   it('nobody starts inside an obstacle (every drawn zone, plus the first extra-time loop)', () => {
+    const bad: unknown[] = [];
     for (let level = 1; level <= 15; level++)
       for (let seed = 0; seed < 12; seed++) {
         const r = seeded(seed);
@@ -459,9 +466,12 @@ describe('drawn zones', () => {
           expect(s.level).toBe(level);
         }
         expect(s.obstacles.length).toBeGreaterThan(0);
-        for (const b of [s.guard, ...s.enemies]) for (const o of s.obstacles) expect(gap(o, b)).toBeGreaterThan(0.2);
-        for (const b of [s.guard, ...s.enemies]) expect(onMainGround(b, s.obstacles)).toBe(true); // nobody in a walled-off nook
+        for (const b of [s.guard, ...s.enemies]) {
+          if (Math.min(...s.obstacles.map((o) => gap(o, b))) <= 0.2) bad.push({ level, seed, x: b.x, y: b.y, why: 'inside' });
+          if (!onMainGround(b, s.obstacles)) bad.push({ level, seed, x: b.x, y: b.y, why: 'walled-off nook' });
+        }
       }
+    expect(bad).toEqual([]);
   });
 
   it('nooks walled off by the drawing are not main ground; the ways in and out are', () => {
