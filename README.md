@@ -87,6 +87,7 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
   visita (sólo en el build publicado; con `pnpm dev` no se registra). La página siempre se pide a la red primero, así
   cada deploy se ve en la siguiente carga.
 - `src/firebase/`: auth, apodos y ranking.
+- `admin.html` y `src/admin/`: el panel admin (sin Phaser), en `/admin.html`.
 - `scripts/import-art.mjs`: pasa el arte de `art/` (personajes por partes, fondos, vehículos) a `public/assets`.
 - `scripts/optimize-assets.mjs`: pasa los assets del TP original a WebP y genera los íconos.
 - `docs/GDD.md`: historia, reglas y lo que viene. `docs/niveles.md`: el recorrido de zonas.
@@ -117,6 +118,16 @@ nombra o saca mods. Todo se controla en `firestore.rules`.
 
 El primer admin se crea a mano una sola vez: en la consola de Firebase, Firestore, colección `roles`, documento con el
 UID del usuario (Authentication, Usuarios) y el campo `role` = `admin`. Desde el cliente nadie puede crear un admin.
+
+El panel está en `/admin.html` (con `pnpm dev`, http://localhost:5173/admin.html). Entrás con Google y ves:
+- **Jugadores**: totales, cada jugador con su alta y su récord, y los botones BORRAR PUNTAJE y RESETEAR APODO (el jugador
+  elige otro al volver a entrar).
+- **Ranking**: el top 50, con las mismas acciones.
+- **Actividad**: partidas por día de los últimos 30 días.
+- **Contribuir** (sólo admin): los pedidos de SUMÁ CÓDIGO O ARTE y el comando para invitarlos.
+- **Mods** (sólo admin): nombrar mods por apodo y sacarlos.
+
+Esconder pestañas es sólo visual: lo que cada rol puede leer o borrar lo deciden las reglas.
 
 ## Publicarlo (una sola vez)
 

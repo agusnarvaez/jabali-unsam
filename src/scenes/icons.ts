@@ -1,4 +1,4 @@
-import * as Phaser from 'phaser';
+import type * as Phaser from 'phaser';
 
 // Monochrome 8×8 (or 16×16, for shapes that need detail) pixel icons for the menu and CONFIGURACIÓN. Drawn white with a black outline, then tinted with the
 // colour of their label (it changes when selected).
