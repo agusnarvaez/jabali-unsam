@@ -25,7 +25,9 @@ body.touch #controls { display: flex; }
 .dpad [data-dir=right] { grid-area: 2 / 3; }
 .dpad [data-dir=down] { grid-area: 3 / 2; }
 #controls button { font: inherit; color: var(--fg); background: var(--panel); border: 3px solid var(--fg); border-radius: 10px; }
-#controls button:active { background: var(--accent); color: var(--bg); }
+#controls button:active, #controls button.on { background: var(--accent); color: var(--bg); }
+#controls .dpad { touch-action: none; pointer-events: auto; }
+#controls .dpad button { pointer-events: none; } /* the pad itself takes the touches (controls.ts) */
 #controls .actions { display: flex; align-items: flex-end; gap: 12px; }
 #controls .trap { width: 80px; height: 80px; border-radius: 50%; font-size: 10px; }
 #controls .tackle { width: 110px; height: 110px; border-radius: 50%; font-size: 14px; border-color: var(--accent); margin-bottom: 30px; }

@@ -50,7 +50,7 @@ $env:VITE_USE_EMULATORS = '1'; pnpm dev
 
 ## Cómo se juega
 
-Flechas, WASD o el D-pad para moverte. **Espacio** (o TACLEAR) para tirarte de palomita: atrapás lo que toques en el
+Flechas, WASD o el D-pad para moverte (en el celular, las esquinas del D-pad van en diagonal y se puede deslizar el dedo). **Espacio** (o TACLEAR) para tirarte de palomita: atrapás lo que toques en el
 aire; si errás, quedás un rato en el piso. **E** (o TRAMPA) para dejar una jaula. Cuando atrapás a todos, la zona
 queda limpia y una flecha te lleva caminando a la siguiente zona del campus (minimapa abajo a la derecha). Ojo con el
 tren en las vías y con el Tornabús. Reglas completas en `docs/GDD.md`; recorrido de zonas en `docs/niveles.md`.
