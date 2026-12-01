@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/app';
 import { getPlayer, type Player } from '../firebase/player';
-import { countStat, rankFor, submitScore } from '../firebase/scores';
+import { countStat, rankFor, saveGuestScore, submitScore } from '../firebase/scores';
+import { keepGuestScore } from '../logic/guestScore';
 import { openAuth } from '../ui/authDialog';
 import { onControl } from '../ui/controls';
 import { COLORS, hechoKey, loadHecho, textButton, textStyle, wholeArt } from './ui';
@@ -41,7 +42,10 @@ export class GameOverScene extends Phaser.Scene {
     if (firebaseEnabled && score > 0) {
       const p = getPlayer();
       if (p?.nickname) void save(p);
-      else this.invite(score, save);
+      else {
+        keepGuestScore(score, level); // saved on this device until they sign in, here or later from the menu
+        this.invite(score, status);
+      }
     }
 
     const again = () => this.scene.start('game');
@@ -58,7 +62,7 @@ export class GameOverScene extends Phaser.Scene {
    * A guest's score is lost unless they sign in: say what it would be worth (its place in the ranking, points for their
    * school) and offer to keep it. stats counts how often the offer shows, is tapped and ends with the score saved.
    */
-  private invite(score: number, save: (p: Player | null) => Promise<boolean>) {
+  private invite(score: number, status: Phaser.GameObjects.Text) {
     const { width } = this.scale;
     const pitch = this.add.text(width / 2, 445, `¡${score} puntos! Entrá y guardalos en el ranking`, textStyle(18, COLORS.accent)).setOrigin(0.5);
     const sub = this.add.text(width / 2, 478, 'Un toque con Google. Con tu perfil UNSAM, también suman para tu escuela.', textStyle(13)).setOrigin(0.5);
@@ -71,7 +75,15 @@ export class GameOverScene extends Phaser.Scene {
       const player = await openAuth();
       if (!player) return;
       [btn, pitch, sub].forEach((o) => o.destroy());
-      if (await save(player)) countStat('inviteSaved');
+      status.setText('Guardando...');
+      try {
+        const r = await saveGuestScore(player); // the best guest run on this device: this one or an earlier one
+        if (!r) return void status.setText('Ya está guardado');
+        countStat('inviteSaved');
+        status.setText(r.record ? `¡GUARDADO! ${r.score} PUNTOS EN EL RANKING` : `Tu récord sigue siendo ${r.best}`);
+      } catch {
+        status.setText('No se pudo guardar: lo intentamos cuando vuelvas a entrar').setColor(COLORS.danger);
+      }
     }, 24, 'user');
   }
 }
