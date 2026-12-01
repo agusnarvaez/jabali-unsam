@@ -118,9 +118,13 @@ El juego abre esa segunda cuenta en otra app de Firebase (`src/firebase/accounts
 `aliases/{cuenta}`. Las reglas aceptan al alias en todo lo que acepta al dueño, incluidos los roles.
 
 Con una cuenta `@unsam.edu.ar` o `@estudiantes.unsam.edu.ar` verificada (la de entrada o un alias) se completa el perfil
-UNSAM en `profiles/{jugador}`: rol, escuela o instituto, carrera y año de ingreso. Las listas están en
-`src/logic/unsam.ts` y en `firestore.rules` (un test chequea que coincidan). El perfil lo ven sólo el jugador y el
-staff; en el ranking se ve la escuela (`tag` en `scores`).
+UNSAM en `profiles/{jugador}`: rol, escuela o instituto, carrera y año de ingreso. Escuelas y carreras salen de la
+oferta oficial (unsam.edu.ar/oferta/carreras) y están en `src/logic/unsam.ts` y en `firestore.rules` (un test chequea
+que coincidan); cada escuela tiene su ícono pixel en `src/scenes/icons.ts`. El perfil lo ven sólo el jugador y el staff;
+en el ranking se ven la escuela y la carrera (`tag` y `career` en `scores`).
+
+RANKING tiene tres pestañas (flechas o clic): JUGADORES, ESCUELAS (la copa: puntos sumados, promedio por jugador,
+jugadores y campeón de cada escuela, en `src/logic/rankingStats.ts`) y CARRERAS (las diez que más suman).
 
 ## Roles y estadísticas
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ROLES, SCHOOLS, isUnsamEmail } from './unsam';
+import { CAREERS, ROLES, SCHOOLS, isUnsamEmail } from './unsam';
 
 describe('UNSAM profile', () => {
   it('uses the same lists as firestore.rules', () => {
@@ -8,6 +8,9 @@ describe('UNSAM profile', () => {
     const list = (field: string) => JSON.parse(rules.match(new RegExp(String.raw`d\.${field} in (\[[^\]]*\])`))![1].replaceAll("'", '"'));
     expect(list('role')).toEqual(Object.keys(ROLES));
     expect(list('school')).toEqual(Object.keys(SCHOOLS));
+    const map = rules.match(/function careersOf\(\) \{\s*return (\{[\s\S]*?\});/)![1];
+    const careers = JSON.parse(map.replaceAll("'", '"'));
+    expect(careers).toEqual(Object.fromEntries(Object.entries(CAREERS).map(([s, c]) => [s, Object.keys(c)])));
   });
   it('recognises university accounts only', () => {
     expect(isUnsamEmail('ana@estudiantes.unsam.edu.ar')).toBe(true);
