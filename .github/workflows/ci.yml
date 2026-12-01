@@ -29,9 +29,9 @@ jobs:
       - run: pnpm build
 
   deploy:
-    # Runs once the repo has the FIREBASE_PROJECT_ID variable and FIREBASE_SERVICE_ACCOUNT secret (see README).
+    # Publishes each push to main (dev only runs the checks). Needs the FIREBASE_PROJECT_ID variable and FIREBASE_SERVICE_ACCOUNT secret (see README).
     needs: checks
-    if: github.event_name == 'push' && vars.FIREBASE_PROJECT_ID != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.FIREBASE_PROJECT_ID != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
