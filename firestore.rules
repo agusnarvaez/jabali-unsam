@@ -2,10 +2,26 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function aliasDoc(a) { return /databases/$(database)/documents/aliases/$(a); }
+    // The player the signed-in account plays as: itself, or the player it is an alias of (aliases/{uid} below).
+    function me() { return exists(aliasDoc(request.auth.uid)) ? get(aliasDoc(request.auth.uid)).data.player : request.auth.uid; }
+    function isOwner(uid) { return signedIn() && (request.auth.uid == uid || me() == uid); }
     function validNick(n) { return n is string && n.matches('^[A-Za-z0-9_]{3,16}$'); }
     function userDoc(uid) { return /databases/$(database)/documents/users/$(uid); }
     function nickDoc(n) { return /databases/$(database)/documents/nicknames/$(n.lower()); }
+
+    // roles/{uid} -> { role: 'admin' | 'mod' }. The first admin is created by hand in the Firebase console; from the
+    // admin panel an admin names or removes mods, never admins. Staff (admin or mod) moderates players and the ranking.
+    function roleDoc() { return /databases/$(database)/documents/roles/$(me()); }
+    function hasRole(roles) { return signedIn() && exists(roleDoc()) && get(roleDoc()).data.role in roles; }
+    function isAdmin() { return hasRole(['admin']); }
+    function isStaff() { return hasRole(['admin', 'mod']); }
+
+    match /roles/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isAdmin() && request.resource.data == { 'role': 'mod' };
+      allow delete: if isAdmin() && resource.data.role == 'mod';
+    }
 
     // nicknames/{lowercase} -> { uid }: one per user, create-only, created together with users/{uid}.
     match /nicknames/{nick} {
@@ -15,11 +31,64 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && !exists(userDoc(request.auth.uid))
         && getAfter(userDoc(request.auth.uid)).data.nickname.lower() == nick;
+      allow delete: if isStaff(); // resetting an offensive nickname: the player picks a new one on the next login
+    }
+
+    // Linked accounts. Firebase allows one Google account per user, so a second one (say the UNSAM one) becomes an alias:
+    // signing in with it plays as the same player. The game holds both sessions at once (src/firebase/accounts.ts): the
+    // player writes links/{player} -> { alias } and then the alias writes aliases/{alias} -> { player, unsam }, which
+    // proves both accounts belong to the same person. The link is single-use: the alias deletes it in the same batch,
+    // so after QUITAR that account cannot link itself again. unsam: it signed in with a verified UNSAM Google account.
+    function linkDoc(player) { return /databases/$(database)/documents/links/$(player); }
+    function unsamToken() {
+      let t = request.auth.token;
+      return t.get('email_verified', false) == true && t.get('firebase', {}).get('sign_in_provider', '') == 'google.com'
+        && t.get('email', '').matches('^[^@]+@(estudiantes[.])?unsam[.]edu[.]ar$');
+    }
+    match /links/{uid} {
+      allow create, update: if signedIn() && request.auth.uid == uid && exists(userDoc(uid))
+        && request.resource.data.keys().hasOnly(['alias'])
+        && request.resource.data.alias is string && request.resource.data.alias != uid;
+      allow delete: if signedIn() && (request.auth.uid == uid || request.auth.uid == resource.data.alias);
+    }
+    match /aliases/{a} {
+      allow read, delete: if signedIn() && (request.auth.uid == a || resource.data.player == request.auth.uid);
+      allow create: if signedIn() && request.auth.uid == a
+        && request.resource.data.keys().hasOnly(['player', 'unsam'])
+        && request.resource.data.player is string
+        && get(linkDoc(request.resource.data.player)).data.alias == a
+        && !existsAfter(linkDoc(request.resource.data.player))
+        && exists(userDoc(request.resource.data.player)) && !exists(aliasDoc(request.resource.data.player))
+        && !exists(userDoc(a))
+        && request.resource.data.unsam == unsamToken();
+    }
+
+    // profiles/{player} -> { role, school, career, year, via }: the UNSAM profile, only with a verified UNSAM account.
+    // via is that account: the player itself signed in with it right now, or one of its aliases with unsam: true.
+    // The lists match src/logic/unsam.ts (a test checks it). Not public: only the school shows, as the ranking tag.
+    function profileDoc(uid) { return /databases/$(database)/documents/profiles/$(uid); }
+    function unsamVia(uid, v) {
+      return (v == request.auth.uid && unsamToken())
+        || (get(aliasDoc(v)).data.player == uid && get(aliasDoc(v)).data.unsam == true);
+    }
+    function validProfile(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['role', 'school', 'career', 'year', 'via'])
+        && d.role in ['estudiante', 'docente', 'nodocente', 'investigador', 'egresado']
+        && d.school in ['ECyT', 'EH', 'EPyG', 'EEyN', 'IDAES', 'EAyP', 'EHyS', 'EByN', 'ICRyM', '3iA', 'Sabato', 'Beninson', 'Otra']
+        && d.career is string && d.career.size() <= 60
+        && d.year is int && d.year >= 1960 && d.year <= request.time.year()
+        && d.via is string && unsamVia(uid, d.via);
+    }
+    match /profiles/{uid} {
+      allow read, delete: if isOwner(uid) || isStaff();
+      allow create, update: if isOwner(uid) && validProfile(uid);
     }
 
     match /users/{uid} {
-      allow read: if isOwner(uid);
-      allow create: if isOwner(uid)
+      allow read: if isOwner(uid) || isStaff();
+      allow delete: if isStaff();
+      allow create: if signedIn() && request.auth.uid == uid && !exists(aliasDoc(uid))
         && request.resource.data.keys().hasOnly(['nickname', 'createdAt'])
         && validNick(request.resource.data.nickname)
         && request.resource.data.createdAt == request.time
@@ -28,9 +97,13 @@ service cloud.firestore {
 
     // scores/{uid}: best run only. Plausibility: a catch is worth at most 20 x 4 (max combo) and level L allows at most
     // L + L/3 catches, so the cumulative score up to level L is < 56 * L * (L + 1) (SCORE_CAP_FACTOR).
+    // tag: the school of the player's UNSAM profile, shown next to the nickname in the ranking.
+    function validTag(uid) {
+      return !('tag' in request.resource.data) || request.resource.data.tag == get(profileDoc(uid)).data.school;
+    }
     function validScore(uid) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['nickname', 'best', 'level', 'updatedAt'])
+      return d.keys().hasOnly(['nickname', 'best', 'level', 'updatedAt', 'tag']) && validTag(uid)
         && d.best is int && d.best > 0 && d.best % 20 == 0
         && d.level is int && d.level >= 1 && d.level <= 200
         && d.best < 56 * d.level * (d.level + 1)
@@ -43,17 +116,38 @@ service cloud.firestore {
       allow update: if isOwner(uid) && validScore(uid)
         && request.resource.data.best > resource.data.best
         && request.time > resource.data.updatedAt + duration.value(10, 's');
+      allow update: if isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tag'])
+        && validTag(uid); // the profile changed: the tag follows without a new record
+      allow delete: if isStaff(); // a fake score
     }
 
     // contributors/{uid}: request to join the GitHub repo (COLABORAR button), one per player. Nobody but the owner of
     // the request reads it from the game; the repo owner lists and invites them with scripts/contributors.mjs.
     function validGithub(g) { return g is string && g.size() <= 39 && g.matches('^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$'); }
     match /contributors/{uid} {
-      allow read: if isOwner(uid);
+      allow read: if isOwner(uid) || isAdmin();
       allow create, update: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['github', 'createdAt'])
         && validGithub(request.resource.data.github)
         && request.resource.data.createdAt == request.time;
+    }
+
+    // stats/{day} -> { guest, member }: games played per day, no personal data. The id is the day in Argentina (UTC-3)
+    // as days since 1970, and only today's can be written. Each game adds exactly 1 to one counter; member needs a login.
+    // ponytail: anyone can inflate the counters one by one; App Check (GDD) if that ever matters.
+    function isToday(day) {
+      return day.matches('^[0-9]+$') && int(day) == math.floor((request.time.toMillis() - 10800000) / 86400000);
+    }
+    function bump(k) {
+      return request.resource.data.diff(resource.data).affectedKeys() == [k].toSet()
+        && request.resource.data[k] == resource.data.get(k, 0) + 1;
+    }
+    match /stats/{day} {
+      allow read: if isStaff();
+      allow create: if isToday(day)
+        && (request.resource.data == { 'guest': 1 } || (signedIn() && request.resource.data == { 'member': 1 }));
+      allow update: if isToday(day) && request.resource.data.keys().hasOnly(['guest', 'member'])
+        && (bump('guest') || (signedIn() && bump('member')));
     }
   }
 }

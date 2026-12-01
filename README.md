@@ -60,7 +60,7 @@ tren en las vías y con el Tornabús. Reglas completas en `docs/GDD.md`; recorri
 | Comando | Qué cubre |
 |---|---|
 | `pnpm test` | Reglas del juego (`src/logic`): física, tacle, trampas, puntos, reloj, zonas y salidas, vehículos |
-| `pnpm test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso |
+| `pnpm test:rules` | `firestore.rules` contra el emulador: apodos únicos, puntajes plausibles, anti-trampa, pedidos de acceso, roles, contador de partidas |
 | `pnpm test:e2e` | Playwright: carga, menú, jugar, mover, poner trampa y CONFIGURACIÓN en desktop y en un Pixel 7 |
 | `pnpm check:docs` | Que la documentación no nombre archivos o funciones que ya no existen, y que cada zona esté en `docs/niveles.md` |
 | `pnpm prepush` | Tipos + lint + tests + documentación |
@@ -87,6 +87,7 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
   visita (sólo en el build publicado; con `pnpm dev` no se registra). La página siempre se pide a la red primero, así
   cada deploy se ve en la siguiente carga.
 - `src/firebase/`: auth, apodos y ranking.
+- `admin.html` y `src/admin/`: el panel admin (sin Phaser), en `/admin.html`.
 - `scripts/import-art.mjs`: pasa el arte de `art/` (personajes por partes, fondos, vehículos) a `public/assets`.
 - `scripts/optimize-assets.mjs`: pasa los assets del TP original a WebP y genera los íconos.
 - `docs/GDD.md`: historia, reglas y lo que viene. `docs/niveles.md`: el recorrido de zonas.
@@ -108,6 +109,38 @@ Los pedidos del botón SUMÁ CÓDIGO O ARTE quedan en Firestore (`contributors`)
 node scripts/contributors.mjs
 node scripts/contributors.mjs usuario-de-github
 ```
+
+## Cuentas vinculadas y perfil UNSAM
+
+Firebase deja una sola cuenta de Google por usuario. Por eso, en MI CUENTA, VINCULAR OTRA CUENTA hace que una segunda
+cuenta de Google (por ejemplo la de la UNSAM) quede como alias: entrando con cualquiera de las dos sos el mismo jugador.
+El juego abre esa segunda cuenta en otra app de Firebase (`src/firebase/accounts.ts`) y escribe `links/{jugador}` y
+`aliases/{cuenta}`. Las reglas aceptan al alias en todo lo que acepta al dueño, incluidos los roles.
+
+Con una cuenta `@unsam.edu.ar` o `@estudiantes.unsam.edu.ar` verificada (la de entrada o un alias) se completa el perfil
+UNSAM en `profiles/{jugador}`: rol, escuela o instituto, carrera y año de ingreso. Las listas están en
+`src/logic/unsam.ts` y en `firestore.rules` (un test chequea que coincidan). El perfil lo ven sólo el jugador y el
+staff; en el ranking se ve la escuela (`tag` en `scores`).
+
+## Roles y estadísticas
+
+Firestore guarda `roles/{uid}` (`admin` o `mod`) y `stats/{día}` (partidas por día de invitados y de logueados, sin datos
+personales). Los mods leen jugadores y estadísticas y borran puntajes o apodos; el admin además lee `contributors` y
+nombra o saca mods. Todo se controla en `firestore.rules`.
+
+El primer admin se crea a mano una sola vez: en la consola de Firebase, Firestore, colección `roles`, documento con el
+UID del usuario (Authentication, Usuarios) y el campo `role` = `admin`. Desde el cliente nadie puede crear un admin.
+
+El panel está en `/admin.html` (con `pnpm dev`, http://localhost:5173/admin.html). Entrás con Google y ves:
+- **Jugadores**: totales, cada jugador con su alta y su récord, y los botones BORRAR PUNTAJE y RESETEAR APODO (el jugador
+  elige otro al volver a entrar).
+- **Ranking**: el top 50, con las mismas acciones.
+- **Actividad**: partidas por día de los últimos 30 días.
+- **Comunidad**: cuántos jugadores tienen perfil UNSAM, por rol y por escuela.
+- **Contribuir** (sólo admin): los pedidos de SUMÁ CÓDIGO O ARTE y el comando para invitarlos.
+- **Mods** (sólo admin): nombrar mods por apodo y sacarlos.
+
+Esconder pestañas es sólo visual: lo que cada rol puede leer o borrar lo deciden las reglas.
 
 ## Publicarlo (una sola vez)
 
