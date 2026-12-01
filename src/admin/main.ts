@@ -7,7 +7,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, firebaseEnabled } from '../firebase/app';
 import { loginGoogle, logout, playerUid } from '../firebase/player';
-import { ROLES, SCHOOLS, type Profile } from '../logic/unsam';
+import { ROLES, SCHOOLS, careerLabel, type Profile } from '../logic/unsam';
 import { statsDay, topScores } from '../firebase/scores';
 import { iconMask, type Icon } from '../scenes/icons';
 
@@ -134,7 +134,8 @@ async function community(): Promise<Child[]> {
     return table(['', 'Jugadores'], [...n].sort((a, b) => b[1] - a[1]).map(([k, c]) => [names[k] ?? k, c]));
   };
   return [el('p', {}, `${profiles.length} jugadores con perfil UNSAM verificado.`),
-    el('h2', {}, 'Por rol'), tally((p) => p.role, ROLES), el('h2', {}, 'Por escuela'), tally((p) => p.school, SCHOOLS)];
+    el('h2', {}, 'Por rol'), tally((p) => p.role, ROLES), el('h2', {}, 'Por escuela'), tally((p) => p.school, SCHOOLS),
+    el('h2', {}, 'Por carrera'), tally((p) => p.school + ' · ' + (careerLabel(p.school, p.career) ?? p.career), {} as Record<string, string>)];
 }
 
 async function mods(): Promise<Child[]> {

@@ -65,18 +65,37 @@ service cloud.firestore {
 
     // profiles/{player} -> { role, school, career, year, via }: the UNSAM profile, only with a verified UNSAM account.
     // via is that account: the player itself signed in with it right now, or one of its aliases with unsam: true.
-    // The lists match src/logic/unsam.ts (a test checks it). Not public: only the school shows, as the ranking tag.
+    // The lists match src/logic/unsam.ts (a test checks it): the career must be one of its school's, or posgrado/otra.
+    // Not public: only the school and the career show, in the ranking (tag and career in scores).
     function profileDoc(uid) { return /databases/$(database)/documents/profiles/$(uid); }
     function unsamVia(uid, v) {
       return (v == request.auth.uid && unsamToken())
         || (get(aliasDoc(v)).data.player == uid && get(aliasDoc(v)).data.unsam == true);
     }
+    function careersOf() {
+      return {
+        'ECyT': ['tec-imagenes', 'tec-programacion', 'tec-redes', 'ing-electronica', 'ing-ambiental', 'ing-biomedica', 'ing-energia', 'ing-telecomunicaciones', 'ing-industrial', 'ing-transporte', 'ing-espaciales', 'lic-fisica-medica', 'lic-biotecnologia', 'lic-datos', 'lic-software', 'lic-imagenes'],
+        'EH': ['tec-acompanamiento', 'lic-psicopedagogia', 'lic-filosofia', 'lic-educacion', 'lic-historia', 'lic-comunicacion', 'lic-letras', 'prof-educacion', 'prof-letras', 'prof-historia', 'lic-ens-ciencias', 'lic-ens-sociales', 'lic-ens-lengua', 'lic-audiovisual', 'lic-ingles', 'lic-artes', 'lic-ed-inicial', 'lic-ed-especial', 'prof-universitario'],
+        'EPyG': ['lic-adm-publica', 'lic-ciencia-politica', 'lic-rrii', 'prof-ciencia-politica'],
+        'EEyN': ['martillero', 'tec-turismo', 'contador', 'lic-turismo', 'lic-administracion', 'lic-economia', 'lic-economia-conocimiento'],
+        'IDAES': ['lic-sociologia', 'lic-antropologia'],
+        'EAyP': ['tec-animacion', 'lic-artes-escenicas', 'lic-cine', 'lic-fotografia', 'lic-musica', 'lic-conservacion', 'lic-practicas'],
+        'EHyS': ['arquitectura', 'ing-ambiental', 'ing-transporte', 'lic-ferroviaria'],
+        'EByN': ['tec-laboratorio', 'ing-agrobiotecnologia', 'lic-biotecnologia'],
+        'ICRyM': ['lic-ortesis', 'lic-terapia-ocupacional', 'lic-enfermeria', 'lic-educacion-fisica', 'lic-kinesiologia', 'lic-rehabilitacion-visual'],
+        'ICI': ['ing-industrial', 'ing-alimentos'],
+        'Sabato': ['ing-materiales'],
+        'Beninson': ['tec-nuclear', 'ing-nuclear'],
+        'OESPU': ['tec-gestion-universitaria'],
+        'Otra': []
+      };
+    }
     function validProfile(uid) {
       let d = request.resource.data;
       return d.keys().hasOnly(['role', 'school', 'career', 'year', 'via'])
         && d.role in ['estudiante', 'docente', 'nodocente', 'investigador', 'egresado']
-        && d.school in ['ECyT', 'EH', 'EPyG', 'EEyN', 'IDAES', 'EAyP', 'EHyS', 'EByN', 'ICRyM', '3iA', 'Sabato', 'Beninson', 'Otra']
-        && d.career is string && d.career.size() <= 60
+        && d.school in ['ECyT', 'EH', 'EPyG', 'EEyN', 'IDAES', 'EAyP', 'EHyS', 'EByN', 'ICRyM', 'ICI', 'Sabato', 'Beninson', 'OESPU', 'Otra']
+        && (d.career in careersOf()[d.school] || d.career in ['posgrado', 'otra'])
         && d.year is int && d.year >= 1960 && d.year <= request.time.year()
         && d.via is string && unsamVia(uid, d.via);
     }
@@ -97,13 +116,15 @@ service cloud.firestore {
 
     // scores/{uid}: best run only. Plausibility: a catch is worth at most 20 x 4 (max combo) and level L allows at most
     // L + L/3 catches, so the cumulative score up to level L is < 56 * L * (L + 1) (SCORE_CAP_FACTOR).
-    // tag: the school of the player's UNSAM profile, shown next to the nickname in the ranking.
+    // tag and career: the school and career of the player's UNSAM profile, shown in the ranking. Both or neither.
     function validTag(uid) {
-      return !('tag' in request.resource.data) || request.resource.data.tag == get(profileDoc(uid)).data.school;
+      let d = request.resource.data;
+      return (!('tag' in d) && !('career' in d))
+        || (d.tag == get(profileDoc(uid)).data.school && d.career == get(profileDoc(uid)).data.career);
     }
     function validScore(uid) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['nickname', 'best', 'level', 'updatedAt', 'tag']) && validTag(uid)
+      return d.keys().hasOnly(['nickname', 'best', 'level', 'updatedAt', 'tag', 'career']) && validTag(uid)
         && d.best is int && d.best > 0 && d.best % 20 == 0
         && d.level is int && d.level >= 1 && d.level <= 200
         && d.best < 56 * d.level * (d.level + 1)
@@ -116,7 +137,7 @@ service cloud.firestore {
       allow update: if isOwner(uid) && validScore(uid)
         && request.resource.data.best > resource.data.best
         && request.time > resource.data.updatedAt + duration.value(10, 's');
-      allow update: if isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tag'])
+      allow update: if isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tag', 'career'])
         && validTag(uid); // the profile changed: the tag follows without a new record
       allow delete: if isStaff(); // a fake score
     }
