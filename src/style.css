@@ -42,7 +42,7 @@ body:not(.playing) #controls .trap, body:not(.playing) #controls .in-game, body.
   #controls .tackle { width: 96px; height: 96px; font-size: 12px; }
 }
 
-/* Dialogs (login, MI CUENTA, SUMÁ CÓDIGO O ARTE): the game's pixel look. Inputs, selects, buttons and the scrollbar
+/* Dialogs (login, MI CUENTA, SUMÁ CÓDIGO O ARTE) and the admin panel (html.ui): the game's pixel look. Inputs, selects, buttons and the scrollbar
    are square-ish with thick borders like the menu box; buttons lift on hover, sink on press and show a spinning
    pixel icon while they work (.busy, set by the dialog scripts). */
 dialog {
@@ -63,42 +63,43 @@ dialog .sep { text-align: center; opacity: .7; }
 
 /* Scrollbar: an accent block on a dark track, no arrows. Chrome/Edge/Safari use the ::-webkit ones (when
    scrollbar-color is set they ignore them, hence the @supports); Firefox only knows the standard properties. */
-dialog::-webkit-scrollbar { width: 14px; }
-dialog::-webkit-scrollbar-track { background: var(--bg); border-left: 2px solid #0006; }
-dialog::-webkit-scrollbar-thumb { background: var(--accent); border: 3px solid var(--bg); border-radius: 2px; }
-dialog::-webkit-scrollbar-thumb:hover { background: var(--fg); }
-dialog::-webkit-scrollbar-button { display: none; }
-@supports not selector(::-webkit-scrollbar) { dialog { scrollbar-color: var(--accent) var(--bg); } }
+:is(dialog, html.ui)::-webkit-scrollbar { width: 14px; }
+:is(dialog, html.ui)::-webkit-scrollbar-track { background: var(--bg); border-left: 2px solid #0006; }
+:is(dialog, html.ui)::-webkit-scrollbar-thumb { background: var(--accent); border: 3px solid var(--bg); border-radius: 2px; }
+:is(dialog, html.ui)::-webkit-scrollbar-thumb:hover { background: var(--fg); }
+:is(dialog, html.ui)::-webkit-scrollbar-button { display: none; }
+@supports not selector(::-webkit-scrollbar) { :is(dialog, html.ui) { scrollbar-color: var(--accent) var(--bg); } }
 
-dialog input, dialog select {
+:is(dialog, .ui) input, :is(dialog, .ui) select {
   display: block; width: 100%; margin-top: 6px; padding: 12px; font: 12px/1.4 'Press Start 2P', monospace;
   color: var(--fg); background: var(--bg); border: 3px solid #f4ecd866; border-radius: 4px; outline: none;
   transition: border-color .1s, box-shadow .1s;
 }
-dialog input::placeholder { color: #f4ecd866; }
-dialog input:hover, dialog select:hover { border-color: var(--fg); }
-dialog input:focus-visible, dialog select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px #e8a33d55; }
-dialog input[type=number] { appearance: textfield; }
-dialog input::-webkit-inner-spin-button, dialog input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+:is(dialog, .ui) input::placeholder { color: #f4ecd866; }
+:is(dialog, .ui) input:hover, :is(dialog, .ui) select:hover { border-color: var(--fg); }
+:is(dialog, .ui) input:focus-visible, :is(dialog, .ui) select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px #e8a33d55; }
+:is(dialog, .ui) input[type=number] { appearance: textfield; }
+:is(dialog, .ui) input::-webkit-inner-spin-button, :is(dialog, .ui) input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 /* The select's arrow: a pixel triangle in the text colour. */
-dialog select {
+:is(dialog, .ui) select {
   appearance: none; padding-right: 40px; cursor: pointer; text-overflow: ellipsis;
   background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5' shape-rendering='crispEdges'%3E%3Cpath fill='%23e8a33d' d='M0 0h8v1H0zM1 1h6v1H1zM2 2h4v1H2zM3 3h2v1H3z'/%3E%3C/svg%3E") right 14px center / 16px 10px no-repeat;
 }
-dialog select option { background: var(--bg); color: var(--fg); }
+:is(dialog, .ui) select option { background: var(--bg); color: var(--fg); }
 
-dialog button {
+:is(dialog, .ui) button {
   font: inherit; padding: 10px 12px; border-radius: 6px; border: 3px solid var(--fg); background: var(--bg); color: var(--fg);
   cursor: pointer; box-shadow: 0 4px 0 #000a; transition: transform .08s, box-shadow .08s, background .1s, color .1s;
 }
-dialog button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 0 #000a; border-color: var(--accent); color: var(--accent); }
-dialog button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #000a; }
-dialog button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-dialog button:disabled { cursor: progress; opacity: .6; }
-dialog button.primary { width: 100%; background: var(--accent); color: var(--bg); border-color: var(--accent); }
-dialog button.primary:hover:not(:disabled) { background: #f2b85a; color: var(--bg); border-color: #f2b85a; }
-dialog button.link { background: none; border: none; box-shadow: none; text-decoration: underline; padding: 6px 0; display: block; }
-dialog button.link:hover:not(:disabled) { transform: none; box-shadow: none; color: var(--accent); }
+:is(dialog, .ui) button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 0 #000a; border-color: var(--accent); color: var(--accent); }
+:is(dialog, .ui) button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #000a; }
+:is(dialog, .ui) button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+:is(dialog, .ui) button:disabled { cursor: progress; opacity: .6; }
+:is(dialog, .ui) button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+dialog button.primary { width: 100%; }
+:is(dialog, .ui) button.primary:hover:not(:disabled) { background: #f2b85a; color: var(--bg); border-color: #f2b85a; }
+:is(dialog, .ui) button.link { background: none; border: none; box-shadow: none; text-decoration: underline; padding: 6px 0; display: block; }
+:is(dialog, .ui) button.link:hover:not(:disabled) { transform: none; box-shadow: none; color: var(--accent); }
 dialog .row { display: flex; gap: 8px; }
 dialog .row button { flex: 1; padding-inline: 6px; } /* room for "Crear cuenta" with its icon on one line */
 
@@ -114,7 +115,7 @@ button.busy .g-logo { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   dialog[open], button.busy::before, .loading::before { animation: none; }
-  dialog button { transition: none; }
+  :is(dialog, .ui) button { transition: none; }
 }
 
 #auth-error, #contribute-msg.error, #account-msg.error { color: var(--danger); }
