@@ -159,7 +159,8 @@ export class GameScene extends Phaser.Scene {
     });
     if (import.meta.env.DEV) kb.on('keydown-N', () => { if (freeRoam && !this.overlay) this.handle(leaveZone(this.s, this.rng)); });
     const stop = onControl((c) => this.control(c));
-    this.events.once('shutdown', stop);
+    document.body.classList.add('playing'); // touch controls: TRAMPA and TACLEAR only while playing (style.css)
+    this.events.once('shutdown', () => { stop(); document.body.classList.remove('playing'); });
 
     this.startZone();
   }
