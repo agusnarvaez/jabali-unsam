@@ -1,3 +1,4 @@
+import { busy } from './busy';
 import { claimNickname, getPlayer, loginEmail, loginGoogle, resetPassword, type Player } from '../firebase/player';
 
 const dialog = document.querySelector<HTMLDialogElement>('#auth')!;
@@ -43,12 +44,12 @@ function finish(p: Player | null) {
   resolveOpen = null;
 }
 
-async function run(action: () => Promise<unknown>) {
+async function run(action: () => Promise<unknown>, button?: EventTarget | null) {
   errorEl.textContent = '';
   const buttons = form.querySelectorAll('button');
   buttons.forEach((b) => (b.disabled = true));
   try {
-    await action();
+    await busy(button, action);
     const p = getPlayer();
     if (p?.nickname) finish(p);
     else if (p) showStep('nickname');
@@ -60,14 +61,14 @@ async function run(action: () => Promise<unknown>) {
 }
 
 const credentials = () => [field('email').value.trim(), field('password').value] as const;
-button('#auth-google').onclick = () => run(loginGoogle);
-button('#auth-login').onclick = () => run(() => loginEmail(...credentials(), false));
-button('#auth-register').onclick = () => run(() => loginEmail(...credentials(), true));
-button('#auth-nick').onclick = () => run(() => claimNickname(field('nickname').value.trim()));
-button('#auth-reset').onclick = () =>
+button('#auth-google').onclick = (e) => run(loginGoogle, e.currentTarget);
+button('#auth-login').onclick = (e) => run(() => loginEmail(...credentials(), false), e.currentTarget);
+button('#auth-register').onclick = (e) => run(() => loginEmail(...credentials(), true), e.currentTarget);
+button('#auth-nick').onclick = (e) => run(() => claimNickname(field('nickname').value.trim()), e.currentTarget);
+button('#auth-reset').onclick = (e) =>
   run(async () => {
     await resetPassword(field('email').value.trim());
     errorEl.textContent = 'Te mandamos un mail para cambiarla';
-  });
+  }, e.currentTarget);
 button('#auth-close').onclick = () => finish(null);
 dialog.addEventListener('cancel', () => finish(null));

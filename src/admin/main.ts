@@ -6,9 +6,11 @@ import {
   startAfter, where, writeBatch, type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { auth, db, firebaseEnabled } from '../firebase/app';
-import { loginGoogle, logout } from '../firebase/player';
+import { loginGoogle, logout, playerUid } from '../firebase/player';
+import { ROLES, SCHOOLS, careerLabel, type Profile } from '../logic/unsam';
 import { statsDay, topScores } from '../firebase/scores';
 import { iconMask, type Icon } from '../scenes/icons';
+import { busy } from '../ui/busy';
 
 type Role = 'admin' | 'mod';
 type Child = Node | string | number;
@@ -29,7 +31,7 @@ function button(label: string, icon: Icon, onclick: () => unknown, className = '
   b.style.setProperty('--icon', iconMask(icon));
   b.onclick = async () => {
     b.disabled = true;
-    try { await onclick(); } catch (err) { alert(`No se pudo: ${(err as Error).message}`); } finally { b.disabled = false; }
+    try { await busy(b, async () => onclick()); } catch (err) { alert(`No se pudo: ${(err as Error).message}`); } finally { b.disabled = false; }
   };
   return b;
 }
@@ -125,6 +127,18 @@ async function contributors(): Promise<Child[]> {
   ];
 }
 
+async function community(): Promise<Child[]> {
+  const profiles = (await getDocs(collection(db!, 'profiles'))).docs.map((d) => d.data() as Profile);
+  const tally = <K extends string>(key: (p: Profile) => K, names: Record<K, string>) => {
+    const n = new Map<K, number>();
+    profiles.forEach((p) => n.set(key(p), (n.get(key(p)) ?? 0) + 1));
+    return table(['', 'Jugadores'], [...n].sort((a, b) => b[1] - a[1]).map(([k, c]) => [names[k] ?? k, c]));
+  };
+  return [el('p', {}, `${profiles.length} jugadores con perfil UNSAM verificado.`),
+    el('h2', {}, 'Por rol'), tally((p) => p.role, ROLES), el('h2', {}, 'Por escuela'), tally((p) => p.school, SCHOOLS),
+    el('h2', {}, 'Por carrera'), tally((p) => p.school + ' · ' + (careerLabel(p.school, p.career) ?? p.career), {} as Record<string, string>)];
+}
+
 async function mods(): Promise<Child[]> {
   const snap = await getDocs(collection(db!, 'roles'));
   const nicks = await Promise.all(snap.docs.map((d) => getDoc(doc(db!, 'users', d.id))));
@@ -151,6 +165,7 @@ const TABS: Record<string, { label: string; icon: Icon; adminOnly?: boolean; loa
   jugadores: { label: 'Jugadores', icon: 'user', load: players },
   ranking: { label: 'Ranking', icon: 'trophy', load: ranking },
   actividad: { label: 'Actividad', icon: 'play', load: activity },
+  comunidad: { label: 'Comunidad', icon: 'help', load: community },
   contribuir: { label: 'Contribuir', icon: 'code', adminOnly: true, load: contributors },
   mods: { label: 'Mods', icon: 'key', adminOnly: true, load: mods },
 };
@@ -159,7 +174,7 @@ type Tab = keyof typeof TABS;
 let role: Role | null = null;
 async function render(tab: Tab) {
   tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-  view.replaceChildren(el('p', {}, 'Cargando...'));
+  view.replaceChildren(el('p', { className: 'loading' }, 'Cargando...'));
   try {
     const kids = await TABS[tab].load();
     view.replaceChildren(el('h2', {}, TABS[tab].label), ...kids.map((k) => (k instanceof Node ? k : String(k))));
@@ -176,11 +191,12 @@ function signedOut(text = '') {
 }
 
 logoutBtn.style.setProperty('--icon', iconMask('logout'));
+document.documentElement.style.setProperty('--icon-spin', iconMask('retry')); // busy buttons (style.css)
 logoutBtn.onclick = () => logout();
 if (!firebaseEnabled) view.replaceChildren(el('p', { className: 'error' }, 'Falta la config de Firebase (.env).'));
 else onAuthStateChanged(auth!, async (user) => {
   if (!user) return signedOut();
-  const r = await getDoc(doc(db!, 'roles', user.uid)).catch(() => null);
+  const r = await playerUid(user.uid).then((uid) => getDoc(doc(db!, 'roles', uid))).catch(() => null); // an alias counts as its player
   role = (r?.data()?.role as Role | undefined) ?? null;
   if (!role) return signedOut(`${user.email ?? 'Esta cuenta'} no tiene acceso al panel.`);
   who.textContent = `${user.email ?? ''} · ${role}`;

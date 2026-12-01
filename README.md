@@ -110,6 +110,22 @@ node scripts/contributors.mjs
 node scripts/contributors.mjs usuario-de-github
 ```
 
+## Cuentas vinculadas y perfil UNSAM
+
+Firebase deja una sola cuenta de Google por usuario. Por eso, en MI CUENTA, VINCULAR OTRA CUENTA hace que una segunda
+cuenta de Google (por ejemplo la de la UNSAM) quede como alias: entrando con cualquiera de las dos sos el mismo jugador.
+El juego abre esa segunda cuenta en otra app de Firebase (`src/firebase/accounts.ts`) y escribe `links/{jugador}` y
+`aliases/{cuenta}`. Las reglas aceptan al alias en todo lo que acepta al dueño, incluidos los roles.
+
+Con una cuenta `@unsam.edu.ar` o `@estudiantes.unsam.edu.ar` verificada (la de entrada o un alias) se completa el perfil
+UNSAM en `profiles/{jugador}`: rol, escuela o instituto, carrera y año de ingreso. Escuelas y carreras salen de la
+oferta oficial (unsam.edu.ar/oferta/carreras) y están en `src/logic/unsam.ts` y en `firestore.rules` (un test chequea
+que coincidan); cada escuela tiene su ícono pixel en `src/scenes/icons.ts`. El perfil lo ven sólo el jugador y el staff;
+en el ranking se ven la escuela y la carrera (`tag` y `career` en `scores`).
+
+RANKING tiene tres pestañas (flechas o clic): JUGADORES, ESCUELAS (la copa: puntos sumados, promedio por jugador,
+jugadores y campeón de cada escuela, en `src/logic/rankingStats.ts`) y CARRERAS (las diez que más suman).
+
 ## Roles y estadísticas
 
 Firestore guarda `roles/{uid}` (`admin` o `mod`) y `stats/{día}` (partidas por día de invitados y de logueados, sin datos
@@ -124,6 +140,7 @@ El panel está en `/admin.html` (con `pnpm dev`, http://localhost:5173/admin.htm
   elige otro al volver a entrar).
 - **Ranking**: el top 50, con las mismas acciones.
 - **Actividad**: partidas por día de los últimos 30 días.
+- **Comunidad**: cuántos jugadores tienen perfil UNSAM, por rol y por escuela.
 - **Contribuir** (sólo admin): los pedidos de SUMÁ CÓDIGO O ARTE y el comando para invitarlos.
 - **Mods** (sólo admin): nombrar mods por apodo y sacarlos.
 

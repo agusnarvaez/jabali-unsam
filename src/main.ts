@@ -10,6 +10,7 @@ import './ui/install';
 
 // Pixel icons for the HTML buttons (see [data-icon] in style.css).
 document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => el.style.setProperty('--icon', iconMask(el.dataset.icon as Icon)));
+document.documentElement.style.setProperty('--icon-spin', iconMask('retry')); // busy buttons (style.css)
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

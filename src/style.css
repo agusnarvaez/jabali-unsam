@@ -42,21 +42,99 @@ body:not(.playing) #controls .trap, body:not(.playing) #controls .in-game, body.
   #controls .tackle { width: 96px; height: 96px; font-size: 12px; }
 }
 
-dialog { background: var(--panel); color: var(--fg); border: 4px solid var(--accent); border-radius: 12px; width: min(420px, 92vw); font-size: 12px; line-height: 1.6; }
-dialog::backdrop { background: #000a; }
+/* Dialogs (login, MI CUENTA, SUMÁ CÓDIGO O ARTE) and the admin panel (html.ui): the game's pixel look. Inputs, selects, buttons and the scrollbar
+   are square-ish with thick borders like the menu box; buttons lift on hover, sink on press and show a spinning
+   pixel icon while they work (.busy, set by the dialog scripts). */
+dialog {
+  background: var(--panel); color: var(--fg); border: 4px solid var(--accent); border-radius: 12px; width: min(420px, 92vw);
+  font-size: 12px; line-height: 1.6; padding: 20px; box-shadow: 0 10px 0 #0008;
+}
+dialog#account { width: min(860px, 94vw); }
+dialog::backdrop { background: #000b; }
+dialog[open] { animation: pop .18s steps(3); }
+@keyframes pop { from { transform: scale(.94); opacity: 0; } }
 dialog h2 { font-size: 16px; color: var(--accent); margin-top: 0; }
-dialog label { display: block; margin: 10px 0; }
-dialog input { display: block; width: 100%; margin-top: 4px; padding: 10px; font: 14px system-ui, sans-serif; border-radius: 6px; border: 2px solid var(--fg); }
-dialog button { font: inherit; padding: 10px 12px; border-radius: 6px; border: 2px solid var(--fg); background: var(--bg); color: var(--fg); cursor: pointer; }
-dialog button.primary { width: 100%; background: var(--accent); color: var(--bg); border-color: var(--accent); }
-dialog button.link { background: none; border: none; text-decoration: underline; padding: 6px 0; display: block; }
-dialog .row { display: flex; gap: 6px; }
-dialog .row button { flex: 1; padding-inline: 6px; } /* room for "Crear cuenta" with its icon on one line */
-dialog .sep { text-align: center; opacity: .7; }
-#auth-error, #contribute-msg.error { color: var(--danger); }
-#auth-error, #contribute-msg { min-height: 1em; }
+dialog h3 { font-size: 12px; color: var(--accent); margin: 18px 0 6px; }
+dialog label { display: block; margin: 12px 0; }
+dialog fieldset { border: none; padding: 0; margin: 0; }
 dialog a { color: var(--accent); }
 dialog .hint { opacity: .8; font-size: 10px; }
+dialog .sep { text-align: center; opacity: .7; }
+
+/* Scrollbar: an accent block on a dark track, no arrows. Chrome/Edge/Safari use the ::-webkit ones (when
+   scrollbar-color is set they ignore them, hence the @supports); Firefox only knows the standard properties. */
+:is(dialog, html.ui)::-webkit-scrollbar { width: 14px; }
+:is(dialog, html.ui)::-webkit-scrollbar-track { background: var(--bg); border-left: 2px solid #0006; }
+:is(dialog, html.ui)::-webkit-scrollbar-thumb { background: var(--accent); border: 3px solid var(--bg); border-radius: 2px; }
+:is(dialog, html.ui)::-webkit-scrollbar-thumb:hover { background: var(--fg); }
+:is(dialog, html.ui)::-webkit-scrollbar-button { display: none; }
+@supports not selector(::-webkit-scrollbar) { :is(dialog, html.ui) { scrollbar-color: var(--accent) var(--bg); } }
+
+:is(dialog, .ui) input, :is(dialog, .ui) select {
+  display: block; width: 100%; margin-top: 6px; padding: 12px; font: 12px/1.4 'Press Start 2P', monospace;
+  color: var(--fg); background: var(--bg); border: 3px solid #f4ecd866; border-radius: 4px; outline: none;
+  transition: border-color .1s, box-shadow .1s;
+}
+:is(dialog, .ui) input::placeholder { color: #f4ecd866; }
+:is(dialog, .ui) input:hover, :is(dialog, .ui) select:hover { border-color: var(--fg); }
+:is(dialog, .ui) input:focus-visible, :is(dialog, .ui) select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px #e8a33d55; }
+:is(dialog, .ui) input[type=number] { appearance: textfield; }
+:is(dialog, .ui) input::-webkit-inner-spin-button, :is(dialog, .ui) input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+/* The select's arrow: a pixel triangle in the text colour. */
+:is(dialog, .ui) select {
+  appearance: none; padding-right: 40px; cursor: pointer; text-overflow: ellipsis;
+  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5' shape-rendering='crispEdges'%3E%3Cpath fill='%23e8a33d' d='M0 0h8v1H0zM1 1h6v1H1zM2 2h4v1H2zM3 3h2v1H3z'/%3E%3C/svg%3E") right 14px center / 16px 10px no-repeat;
+}
+:is(dialog, .ui) select option { background: var(--bg); color: var(--fg); }
+
+:is(dialog, .ui) button {
+  font: inherit; padding: 10px 12px; border-radius: 6px; border: 3px solid var(--fg); background: var(--bg); color: var(--fg);
+  cursor: pointer; box-shadow: 0 4px 0 #000a; transition: transform .08s, box-shadow .08s, background .1s, color .1s;
+}
+:is(dialog, .ui) button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 0 #000a; border-color: var(--accent); color: var(--accent); }
+:is(dialog, .ui) button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #000a; }
+:is(dialog, .ui) button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+:is(dialog, .ui) button:disabled { cursor: progress; opacity: .6; }
+:is(dialog, .ui) button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+dialog button.primary { width: 100%; }
+:is(dialog, .ui) button.primary:hover:not(:disabled) { background: #f2b85a; color: var(--bg); border-color: #f2b85a; }
+:is(dialog, .ui) button.link { background: none; border: none; box-shadow: none; text-decoration: underline; padding: 6px 0; display: block; }
+:is(dialog, .ui) button.link:hover:not(:disabled) { transform: none; box-shadow: none; color: var(--accent); }
+dialog .row { display: flex; gap: 8px; }
+dialog .row button { flex: 1; padding-inline: 6px; } /* room for "Crear cuenta" with its icon on one line */
+
+/* Working: the button's icon turns into the spinning pixel arrows (--icon-spin, set by main.ts), and a status line
+   with .loading gets the same spinner before its text. */
+button.busy { opacity: 1 !important; }
+button.busy::before, .loading::before {
+  content: ''; display: inline-block; width: 1.3em; height: 1.3em; margin-right: .5em; vertical-align: -.3em;
+  background: currentColor; -webkit-mask: var(--icon-spin) center / contain no-repeat; mask: var(--icon-spin) center / contain no-repeat;
+  animation: spin .6s steps(4) infinite;
+}
+button.busy .g-logo { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  dialog[open], button.busy::before, .loading::before { animation: none; }
+  :is(dialog, .ui) button { transition: none; }
+}
+
+#auth-error, #contribute-msg.error, #account-msg.error { color: var(--danger); }
+#auth-error, #contribute-msg, #account-msg { min-height: 1.6em; }
+
+/* MI CUENTA: one column on phones; on a computer, linked accounts on the left and the UNSAM profile on the right. */
+#account-aliases { padding-left: 0; list-style: none; margin: 8px 0 12px; }
+#account-aliases li {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; padding: 8px 10px;
+  background: var(--bg); border: 2px solid #f4ecd833; border-radius: 4px;
+}
+#account-aliases li button { padding: 6px 8px; font-size: 10px; }
+#account .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
+@media (min-width: 760px) {
+  #account .cols { display: grid; grid-template-columns: 1fr 1.25fr; gap: 32px; }
+  #account .cols > section + section { border-left: 2px dashed #f4ecd833; padding-left: 32px; }
+  #account .cols h3:first-child { margin-top: 0; }
+  #account-profile .pair { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+}
 
 /* Polaroids in the side bands that a 5:4 game leaves on wide screens. The band is (100vw - 125dvh) / 2 wide
    (the canvas is 1.25 times the screen height); with less than 180 px there is no room and they hide. */

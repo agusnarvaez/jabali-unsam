@@ -4,8 +4,10 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './app';
+import type { School } from '../logic/unsam';
 
-export interface Player { uid: string; nickname: string | null }
+/** uid is the player's, even when signed in with a linked account (aliases/{uid}); school and career, the UNSAM profile's. */
+export interface Player { uid: string; nickname: string | null; school?: School; career?: string }
 
 export const NICK_RE = /^[A-Za-z0-9_]{3,16}$/;
 
@@ -23,11 +25,20 @@ function setPlayer(p: Player | null) {
   listeners.forEach((cb) => cb(p));
 }
 
+/** The player an account plays as: itself, or the one it is linked to. */
+export async function playerUid(uid: string) {
+  const alias = await getDoc(doc(db!, 'aliases', uid));
+  return alias.exists() ? (alias.data().player as string) : uid;
+}
+
 async function loadPlayer(user: User | null) {
   if (!user || !db) return setPlayer(null);
-  const snap = await getDoc(doc(db, 'users', user.uid));
-  setPlayer({ uid: user.uid, nickname: snap.exists() ? (snap.data().nickname as string) : null });
+  const uid = await playerUid(user.uid);
+  const [snap, profile] = await Promise.all([getDoc(doc(db, 'users', uid)), getDoc(doc(db, 'profiles', uid))]);
+  setPlayer({ uid, nickname: snap.exists() ? (snap.data().nickname as string) : null, school: profile.data()?.school as School | undefined, career: profile.data()?.career as string | undefined });
 }
+/** Reloads the player after linking an account or changing the profile. */
+export const reloadPlayer = () => loadPlayer(auth!.currentUser);
 if (auth) onAuthStateChanged(auth, (u) => void loadPlayer(u));
 
 export async function loginGoogle() {
