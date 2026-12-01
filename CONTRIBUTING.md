@@ -71,5 +71,6 @@ Eso sube la rama a tu fork. En GitHub abrí el PR hacia el repo original con bas
   y los ítems del menú); en los diálogos HTML, `data-icon="nombre"` con esos mismos íconos. Nada de emojis. La única
   excepción son las marcas, como la G de "Entrar con Google".
 - Arte y sonido: propios o con licencia libre (CC0). Nada bajado de internet sin saber su licencia.
+  Para arte generado con IA, los prompts con el estilo del juego están en `docs/prompts-arte.md`.
 - Ideas y niveles pendientes: `docs/GDD.md` y `docs/niveles.md`.
 - Nada de claves ni secretos en el repo: el `.env` no se commitea.
