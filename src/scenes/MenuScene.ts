@@ -1,13 +1,10 @@
 import * as Phaser from 'phaser';
-import { firebaseEnabled } from '../firebase/app';
-import { onPlayer, type Player } from '../firebase/player';
-import { recentScores, saveGuestScore } from '../firebase/scores';
+import { firebaseEnabled } from '../firebase/config';
+import { openAccount, openAuth, openContribute, recentScores, saveGuestScore, startOnline } from '../firebase/online';
+import { onPlayer, type Player } from '../firebase/session';
 import { cupPitch, type CupPitch } from '../logic/cup';
 import { argentinaDay } from '../logic/daily';
 import { bySchool } from '../logic/rankingStats';
-import { openAccount } from '../ui/accountDialog';
-import { openAuth } from '../ui/authDialog';
-import { openContribute } from '../ui/contributeDialog';
 import { onControl } from '../ui/controls';
 import { canOfferInstall, install } from '../ui/install';
 import {
@@ -58,7 +55,8 @@ export class MenuScene extends Phaser.Scene {
   constructor() { super('menu'); }
 
   create() {
-    void loadCampus(this.textures);
+    // First what makes the menu complete (the session, the copa), then the rest of the campus.
+    void startOnline().catch(() => undefined).then(() => loadCampus(this.textures));
     const { width } = this.scale;
     const { band } = wholeArt(this, 'menu'); // the title sits in the band on top
     this.add.rectangle(width / 2, band, width, 3, 0xe8a33d, 0.8);
@@ -78,14 +76,14 @@ export class MenuScene extends Phaser.Scene {
         label: () => (this.player?.nickname ? `MI CUENTA (${this.player.nickname})` : 'INICIAR SESIÓN'),
         action: () => {
           if (!firebaseEnabled) this.toast('Iniciar sesión no está disponible en esta versión');
-          else if (this.player?.nickname) openAccount(); // linked accounts, UNSAM profile, SALIR
-          else void openAuth(); // also asks for the nickname if the account has none yet
+          else if (this.player?.nickname) void this.online(openAccount); // linked accounts, UNSAM profile, SALIR
+          else void this.online(openAuth); // also asks for the nickname if the account has none yet
         },
       },
       ...(canOfferInstall() ? [{ icon: (): Icon => 'download', label: () => 'INSTALAR APP', action: () => void install().then((how) => how && this.toast(how)) }] : []),
       { icon: () => 'gear', label: () => 'CONFIGURACIÓN', action: () => this.showItems(this.configItems) },
       // Asks for code or art (a GitHub invitation), not money: the name and the icon say so.
-      ...(firebaseEnabled ? [{ icon: (): Icon => 'code', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void openContribute() }] : []),
+      ...(firebaseEnabled ? [{ icon: (): Icon => 'code', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void this.online(openContribute) }] : []),
     ];
     this.configItems = [
       { icon: () => (isMuted() ? 'soundOff' : 'soundOn'), label: () => `SONIDO: ${yesNo(!isMuted())}`, action: () => toggleMute(this) },
@@ -226,8 +224,24 @@ export class MenuScene extends Phaser.Scene {
   private async openCup(goal: CupPitch['goal']) {
     if (this.help) return;
     if (goal === 'ranking') return void this.scene.start('leaderboard', { tab: 'escuelas' });
-    const p = await openAuth(); // at once if they are already signed in
-    if (p && !p.school) openAccount(); // the UNSAM profile is there
+    await this.online(async () => {
+      const p = await openAuth(); // at once if they are already signed in
+      if (p && !p.school) await openAccount(); // the UNSAM profile is there
+    });
+  }
+
+  /** Does something that needs Firebase, which may still be downloading. */
+  private async online(action: () => Promise<unknown>) {
+    const slow = this.time.delayedCall(500, () => this.toast('Conectando...'));
+    try {
+      await startOnline();
+    } catch {
+      if (this.scene.isActive()) this.toast('No se pudo conectar. Probá de nuevo.');
+      return;
+    } finally {
+      slow.remove();
+    }
+    if (this.scene.isActive()) await action();
   }
 
   /** A short message under the menu that fades out by itself. */

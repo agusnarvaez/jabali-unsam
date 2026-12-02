@@ -1,10 +1,9 @@
 import * as Phaser from 'phaser';
-import { firebaseEnabled } from '../firebase/app';
-import { getPlayer, type Player } from '../firebase/player';
-import { countStat, rankFor, saveGuestScore, submitDaily, submitScore } from '../firebase/scores';
+import { firebaseEnabled } from '../firebase/config';
+import { getPlayer, type Player } from '../firebase/session';
+import { countStat, openAuth, rankFor, saveGuestScore, submitDaily, submitScore } from '../firebase/online';
 import { argentinaDay } from '../logic/daily';
 import { keepGuestScore } from '../logic/guestScore';
-import { openAuth } from '../ui/authDialog';
 import { onControl } from '../ui/controls';
 import { COLORS, hechoKey, loadHecho, textButton, textStyle, wholeArt } from './ui';
 
@@ -85,7 +84,7 @@ export class GameOverScene extends Phaser.Scene {
     countStat('invite');
     const btn = textButton(this, width / 2, 528, 'GUARDAR MI PUNTAJE', async () => {
       countStat('inviteTap');
-      const player = await openAuth();
+      const player = await openAuth().catch(() => say('No se pudo conectar. Probá de nuevo.', COLORS.danger));
       if (!player) return;
       [btn, pitch, sub].forEach((o) => o.destroy());
       if (saveDaily) {

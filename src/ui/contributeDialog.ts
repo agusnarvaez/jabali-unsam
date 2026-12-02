@@ -20,7 +20,7 @@ export async function openContribute() {
   if (!p) return;
   uid = p.uid;
   say('');
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   const github = await getAccessRequest(uid).catch(() => null);
   if (github) {
     input.value = github;

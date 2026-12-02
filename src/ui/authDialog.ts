@@ -1,5 +1,5 @@
 import { busy } from './busy';
-import { claimNickname, getPlayer, loginEmail, loginGoogle, resetPassword, type Player } from '../firebase/player';
+import { claimNickname, getPlayer, loginEmail, loginGoogle, resetPassword, onPlayer, sessionKnown, type Player } from '../firebase/player';
 
 const dialog = document.querySelector<HTMLDialogElement>('#auth')!;
 const form = document.querySelector<HTMLFormElement>('#auth-form')!;
@@ -31,12 +31,22 @@ let resolveOpen: ((p: Player | null) => void) | null = null;
 
 /** Opens login (and the nickname step if missing). Resolves with a player that has a nickname, or null if closed. */
 export function openAuth(): Promise<Player | null> {
+  return (opening ??= open().finally(() => { opening = null; })); // tapped twice while it opens
+}
+let opening: Promise<Player | null> | null = null;
+
+async function open(): Promise<Player | null> {
+  // Right after the game loads it may not be known yet that they had signed in; not forever, though.
+  await Promise.race([sessionKnown, new Promise((r) => setTimeout(r, 3000))]);
   const p = getPlayer();
-  if (p?.nickname) return Promise.resolve(p);
+  if (p?.nickname) return p;
   showStep(p ? 'nickname' : 'login');
   dialog.showModal();
   return new Promise((res) => (resolveOpen = res));
 }
+
+// Their session turned up late, with the dialog already open: nothing to ask.
+onPlayer((p) => { if (p?.nickname && dialog.open) finish(p); });
 
 function finish(p: Player | null) {
   if (dialog.open) dialog.close();
