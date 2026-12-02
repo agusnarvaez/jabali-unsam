@@ -156,7 +156,7 @@ UID del usuario (Authentication, Usuarios) y el campo `role` = `admin`. Desde el
 
 El panel está en `/admin.html` (con `pnpm dev`, http://localhost:5173/admin.html). Entrás con Google y ves:
 - **Jugadores**: totales, cada jugador con su alta, su récord y, sólo para el admin, su nombre y su mail (`contacts/{cuenta}`), y los botones BORRAR PUNTAJE y RESETEAR APODO (el jugador
-  elige otro al volver a entrar).
+  elige otro al volver a entrar). Los dos piden escribir ELIMINAR y después confirmar.
 - **Ranking**: el top 50, con las mismas acciones.
 - **Actividad**: partidas por día de los últimos 30 días, y la invitación a guardar el puntaje: vista, tocada y guardada.
 - **Comunidad**: cuántos jugadores tienen perfil UNSAM, por rol y por escuela.
