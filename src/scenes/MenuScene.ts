@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/app';
 import { onPlayer, type Player } from '../firebase/player';
+import { saveGuestScore } from '../firebase/scores';
 import { openAccount } from '../ui/accountDialog';
 import { openAuth } from '../ui/authDialog';
 import { openContribute } from '../ui/contributeDialog';
@@ -100,6 +101,11 @@ export class MenuScene extends Phaser.Scene {
     const stopPlayer = onPlayer((p) => {
       this.player = p;
       refresh();
+      // Signed in after playing as a guest: their best run from this device goes to the ranking (src/logic/guestScore.ts).
+      if (p?.nickname)
+        void saveGuestScore(p)
+          .then((r) => r && this.scene.isActive() && this.toast(r.record ? `Guardamos tus ${r.score} puntos de antes` : `Tu récord sigue siendo ${r.best}`))
+          .catch(() => {}); // offline: kept for the next login
     });
     const stopControls = onControl((c) => {
       if (c === 'up') this.select(this.selected - 1);
