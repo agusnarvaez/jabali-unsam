@@ -33,9 +33,9 @@ export class LeaderboardScene extends Phaser.Scene {
 
   preload() { loadHecho(this); }
 
-  async create() {
+  async create({ tab = 'jugadores' }: { tab?: Tab }) {
     const { width, height } = this.scale;
-    this.tab = 'jugadores';
+    this.tab = tab;
     this.tabButtons = [];
     // In honour of the real tackle: its drawing behind the table, still visible around it.
     wholeArt(this, hechoKey(this));
@@ -59,7 +59,7 @@ export class LeaderboardScene extends Phaser.Scene {
       this.rows = (await allScores()).sort((a, b) => b.best - a.best);
       if (!this.scene.isActive()) return;
       loading.destroy();
-      this.show('jugadores');
+      this.show(this.tab);
     } catch {
       loading.setText('No se pudo cargar el ranking').setColor(COLORS.danger);
     }
