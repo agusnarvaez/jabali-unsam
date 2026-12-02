@@ -13,17 +13,20 @@ const $ = <T extends HTMLElement>(id: string) => document.querySelector<T>(id)!;
 const select = (name: string) => form.elements.namedItem(name) as HTMLSelectElement;
 const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
 const msg = $<HTMLParagraphElement>('#account-msg');
+const columns = $('#account .cols');
 const thisYear = new Date().getFullYear();
 
 select('role').append(...Object.entries(ROLES).map(([value, label]) => new Option(label, value)));
 select('school').append(...Object.entries(SCHOOLS).map(([value, label]) => new Option(label, value)));
 input('year').max = String(thisYear);
 
-/** The career list follows the school; keeps the chosen career if the new school has it too. */
+/** The career list follows the school. Keeps the chosen career if the new school has it too; otherwise they must choose. */
 function fillCareers(career?: string) {
   const options = careersOf(select('school').value as School);
   select('career').replaceChildren(...Object.entries(options).map(([value, label]) => new Option(label, value)));
-  select('career').value = career && career in options ? career : Object.keys(options)[0];
+  const known = !!career && career in options;
+  if (!known) select('career').prepend(new Option('Elegí tu carrera', ''));
+  select('career').value = known ? career : '';
 }
 
 // The uniform the guard wears, or would wear with the school being chosen.
@@ -72,6 +75,10 @@ async function refresh() {
 
   $('#account-aliases').replaceChildren(...aliases.map((a) => {
     const li = Object.assign(document.createElement('li'), { textContent: a.unsam ? 'Cuenta UNSAM' : 'Otra cuenta de Google' });
+    if (a.uid === me.uid) { // removing it would leave them signed in as nobody
+      li.textContent += ' (la que estás usando)';
+      return li;
+    }
     li.append(quitButton((e) => run(async () => { await unlink(a.uid); say('Listo: esa cuenta ya no entra como vos.'); }, e.currentTarget)));
     return li;
   }));
@@ -108,8 +115,12 @@ async function run(action: () => Promise<unknown>, button?: EventTarget | null) 
 export function openAccount() {
   if (dialog.open) return;
   say('Cargando tu cuenta...', 'loading');
+  columns.hidden = true; // nothing to fill in until it is known what they had
   dialog.showModal();
-  void run(async () => say(''));
+  void refresh().then(() => {
+    columns.hidden = false;
+    say('');
+  }, () => say('No se pudo cargar tu cuenta. Cerrá y probá de nuevo.', 'error'));
 }
 
 $('#account-link').onclick = (e) => run(async () => {
@@ -121,6 +132,7 @@ $('#account-save').onclick = (e) => run(async () => {
   say('');
   const year = Number(input('year').value);
   if (!Number.isInteger(year) || year < 1960 || year > thisYear) throw new Error('Revisá el año de ingreso');
+  if (!select('career').value) throw new Error('Elegí tu carrera');
   const profile: Profile = {
     role: select('role').value as UnsamRole, school: select('school').value as School,
     career: select('career').value, year, via: via!,
