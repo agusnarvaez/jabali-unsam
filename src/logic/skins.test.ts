@@ -12,9 +12,10 @@ describe('skins', () => {
   });
   it('are won by score, level and daily challenges, once', () => {
     expect(newlyWon([], nothing)).toEqual([]);
-    expect(newlyWon([], { ...nothing, best: 500 })).toEqual(['rayas']);
-    expect(newlyWon(['rayas'], { ...nothing, best: 1500 })).toEqual(['oro']);
-    expect(newlyWon([], { ...nothing, level: 6, days: 1 })).toEqual(['cuadros', 'camuflado']);
+    expect(newlyWon([], { ...nothing, best: 500 })).toEqual(['rayas', 'deportes']);
+    expect(newlyWon(['rayas', 'deportes'], { ...nothing, best: 1500 })).toEqual(['oro', 'titular']);
+    expect(newlyWon([], { ...nothing, level: 6, days: 1 })).toEqual(['cuadros', 'camuflado', 'suplente']);
+    expect(newlyWon([], { ...nothing, level: 8, days: 5 })).toEqual(['cuadros', 'noche', 'camuflado', 'suplente', 'arquero', 'mural']);
     expect(newlyWon([], { best: 99_999, level: 99, days: 99 })).toEqual(Object.keys(SKINS));
   });
   it('are worn instead of the school uniform; an unknown one is ignored', () => {

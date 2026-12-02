@@ -36,6 +36,27 @@ export const SKINS: Record<string, Skin> = {
     name: 'Fuego', how: 'Llegá al nivel 12', won: (f) => f.level >= 12,
     cloth: (x, y) => ({ hue: 26 + Math.sin(y / 26 + Math.sin(x / 14) * 1.2) * 24, sat: 0.9, light: 1.3 }),
   },
+  // Inspired by the shirts UNSAM teams wear (no logos or sponsors) and by the boar mural on Francia street.
+  deportes: {
+    name: 'Deportes', how: 'Hacé 300 puntos', won: (f) => f.best >= 300,
+    cloth: (x, y) => (Math.sin((x + y * 2) / 9) + Math.sin((x - y * 0.6) / 14) * 0.9 > 0.95 ? { hue: 210, sat: 0.1, light: 3.2 } : { hue: 214, sat: 0.85, light: 1.3 }),
+  },
+  titular: {
+    name: 'Titular', how: 'Hacé 800 puntos', won: (f) => f.best >= 800,
+    cloth: (_x, y) => (Math.floor(y / 18) % 2 ? { hue: 203, sat: 0.8, light: 1.6 } : { hue: 203, sat: 0.1, light: 3.2 }),
+  },
+  suplente: {
+    name: 'Suplente', how: 'Llegá al nivel 4', won: (f) => f.level >= 4,
+    cloth: (x, y) => (blotch(x * 1.4, y * 1.4) > 0.3 ? { hue: 200, sat: 0.4, light: 0.95 } : { hue: 215, sat: 0.3, light: 0.5 }),
+  },
+  arquero: {
+    name: 'Arquero', how: 'Llegá al nivel 8', won: (f) => f.level >= 8,
+    cloth: (x, y) => ((x + y) % 40 < 5 ? { hue: 325, sat: 0.8, light: 1.1 } : { hue: 335, sat: 0.85, light: 1.75 }),
+  },
+  mural: {
+    name: 'Mural', how: 'Guardá puntajes en 5 desafíos distintos', won: (f) => f.days >= 5,
+    cloth: (x, y) => ({ hue: Math.round((blotch(x, y) + 2) * 2) * 47, sat: 0.8, light: 1.4 }),
+  },
 };
 
 /** The skins these feats win that were not won yet. */
