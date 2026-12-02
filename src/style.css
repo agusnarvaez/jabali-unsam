@@ -113,6 +113,7 @@ button.busy::before, .loading::before {
 }
 button.busy .g-logo { display: none; }
 #auth-google { display: flex; align-items: center; justify-content: center; }
+#auth-google .label { position: relative; top: .12em; } /* the font has room below its letters, none above */
 #account .cols[hidden] { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
