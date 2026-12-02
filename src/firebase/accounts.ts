@@ -4,6 +4,7 @@ import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc
 import { isUnsamEmail, rankingTags, type Profile } from '../logic/unsam';
 import { db, firebaseApp } from './app';
 import { getPlayer, reloadPlayer } from './player';
+import { forgetRecentScores } from './scores';
 
 export interface Alias { uid: string; unsam: boolean }
 
@@ -64,5 +65,6 @@ async function retag(player: string, tags: { tag?: string; career?: string }) {
   const ref = doc(db!, 'scores', player);
   if ((await getDoc(ref)).exists())
     await setDoc(ref, { tag: tags.tag ?? deleteField(), career: tags.career ?? deleteField() }, { merge: true });
+  forgetRecentScores();
   await reloadPlayer();
 }
