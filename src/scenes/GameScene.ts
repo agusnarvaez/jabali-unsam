@@ -1,14 +1,17 @@
 import * as Phaser from 'phaser';
 import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, ROWS, TRAPS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
+import { getPlayer } from '../firebase/player';
 import type { Side, Vec } from '../logic/board';
 import { stride } from '../logic/gait';
 import { doorSpot, dropTrap, leaveZone, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState, type Vehicle } from '../logic/rules';
 import type { Rng } from '../logic/rng';
+import { dyeFor } from '../logic/uniform';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
 import { buildPuppet, militante, posePuppet, RIGS, shade, type Puppet, type Rig, type View } from './puppet';
 import { COLORS, fit, isMuted, sfx, soundButton, textButton, textStyle, toggleMute } from './ui';
 import { iconTexture } from './icons';
+import { dressGuard } from './uniform';
 
 const px = (v: number) => v * CELL;
 const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
@@ -109,6 +112,7 @@ export class GameScene extends Phaser.Scene {
       .fillPoints(ARROW, true).strokePoints(ARROW, true);
     this.buildMinimap();
     this.trapSprites = Array.from({ length: TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
+    dressGuard(this, dyeFor(getPlayer())); // the reward for signing in
     this.guard = this.makeActor('guardia');
     this.guard.pop = 1;
 
