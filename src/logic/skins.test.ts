@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SKINS, newlyWon } from './skins';
-import { MEMBER_DYE, SCHOOL_DYES, dyeFor, dyePixels } from './uniform';
+import { MEMBER_DYE, SCHOOL_DYES, bananaFor, dyeFor, dyePixels } from './uniform';
 
 const nothing = { best: 0, level: 1, days: 0 };
 
@@ -23,6 +23,7 @@ describe('skins', () => {
     expect(dyeFor({ school: 'EH', skin: 'nada' })).toBe(SCHOOL_DYES.EH);
     expect(dyeFor({ skin: '' })).toBe(MEMBER_DYE);
     expect(dyeFor(null)).toBeUndefined();
+    expect([{ skin: 'recibido' }, { skin: 'oro' }, { skin: '' }, null].map(bananaFor)).toEqual([true, false, false, false]);
   });
   it('have a pattern: the same cloth comes out in more than one colour', () => {
     for (const [id, skin] of Object.entries(SKINS)) {
