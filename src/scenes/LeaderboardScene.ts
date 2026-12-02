@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
-import { getPlayer } from '../firebase/player';
-import { allScores, dailyScores, type ScoreRow } from '../firebase/scores';
+import { getPlayer } from '../firebase/session';
+import { allScores, dailyScores, type ScoreRow } from '../firebase/online';
 import { byCareer, bySchool, type GroupStats } from '../logic/rankingStats';
 import { SCHOOLS, careerLabel, type School } from '../logic/unsam';
 import { iconTexture, schoolIcon, type Icon } from './icons';

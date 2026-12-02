@@ -4,26 +4,12 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './app';
+import { setPlayer } from './session';
 import type { School } from '../logic/unsam';
 
-/** uid is the player's, even when signed in with a linked account (aliases/{uid}); school and career, the UNSAM profile's. */
-export interface Player { uid: string; nickname: string | null; school?: School; career?: string }
+export { getPlayer, onPlayer, type Player } from './session';
 
 export const NICK_RE = /^[A-Za-z0-9_]{3,16}$/;
-
-let current: Player | null = null;
-const listeners = new Set<(p: Player | null) => void>();
-
-export const getPlayer = () => current;
-export function onPlayer(cb: (p: Player | null) => void) {
-  listeners.add(cb);
-  cb(current);
-  return () => listeners.delete(cb);
-}
-function setPlayer(p: Player | null) {
-  current = p;
-  listeners.forEach((cb) => cb(p));
-}
 
 /** The player an account plays as: itself, or the one it is linked to. */
 export async function playerUid(uid: string) {
@@ -39,7 +25,12 @@ async function loadPlayer(user: User | null) {
 }
 /** Reloads the player after linking an account or changing the profile. */
 export const reloadPlayer = () => loadPlayer(auth!.currentUser);
-if (auth) onAuthStateChanged(auth, (u) => void loadPlayer(u));
+/** Settles once it is known whether someone had signed in on this device before. */
+export const sessionKnown = new Promise<void>((known) => {
+  // Offline the player can't be read: nobody, until the next change.
+  if (auth) onAuthStateChanged(auth, (u) => void loadPlayer(u).catch(() => undefined).then(known));
+  else known();
+});
 
 export async function loginGoogle() {
   const cred = await signInWithPopup(auth!, new GoogleAuthProvider());

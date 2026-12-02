@@ -87,7 +87,8 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
   visita (sólo en el build publicado; con `pnpm dev` no se registra). La página siempre se pide a la red primero, así
   cada deploy se ve en la siguiente carga.
 - `src/scenes/zoneArt.ts`: los dibujos de cada zona, que se bajan después del menú (antes sólo lo que hace falta para empezar).
-- `src/firebase/`: auth, apodos y ranking.
+- `src/firebase/`: auth, apodos y ranking. Las escenas usan `src/firebase/online.ts`, que baja Firebase recién cuando aparece el menú, y
+  `src/firebase/session.ts` (quién juega), que no lo necesita.
 - `admin.html` y `src/admin/`: el panel admin (sin Phaser), en `/admin.html`.
 - `scripts/import-art.mjs`: pasa el arte de `art/` (personajes por partes, fondos, vehículos) a `public/assets`.
 - `scripts/optimize-assets.mjs`: pasa los assets del TP original a WebP y genera los íconos.
