@@ -3,7 +3,7 @@
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   collection, deleteDoc, doc, documentId, getCountFromServer, getDoc, getDocs, limit, orderBy, query, setDoc,
-  startAfter, where, writeBatch, type QueryDocumentSnapshot,
+  startAfter, where, writeBatch, type QueryDocumentSnapshot, type WriteBatch,
 } from 'firebase/firestore';
 import { auth, db, firebaseEnabled } from '../firebase/app';
 import { loginGoogle, logout, playerUid } from '../firebase/player';
@@ -45,9 +45,16 @@ const date = (t?: { toDate(): Date }) => (t ? t.toDate().toLocaleDateString('es-
 const count = async (c: string) => (await getCountFromServer(collection(db!, c))).data().count;
 
 // Moderation, shared by Jugadores and Ranking.
+/** The best run and today's in the daily challenge. */
+function deleteScores(b: WriteBatch, uid: string) {
+  b.delete(doc(db!, 'scores', uid));
+  b.delete(doc(db!, 'daily', statsDay(), 'scores', uid));
+}
 async function deleteScore(uid: string, nick: string) {
   if (!confirm(`¿Borrar el puntaje de ${nick}?`)) return false;
-  await deleteDoc(doc(db!, 'scores', uid));
+  const b = writeBatch(db!);
+  deleteScores(b, uid);
+  await b.commit();
   return true;
 }
 async function resetNickname(uid: string, nick: string) {
@@ -55,7 +62,7 @@ async function resetNickname(uid: string, nick: string) {
   const b = writeBatch(db!);
   b.delete(doc(db!, 'users', uid));
   b.delete(doc(db!, 'nicknames', nick.toLowerCase()));
-  b.delete(doc(db!, 'scores', uid));
+  deleteScores(b, uid);
   await b.commit();
   return true;
 }

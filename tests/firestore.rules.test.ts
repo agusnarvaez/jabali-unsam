@@ -165,6 +165,38 @@ describe('moderation', () => {
   });
 });
 
+describe('daily challenge', () => {
+  const day = (offset = 0) => String(Math.floor((Date.now() - 3 * 3600_000) / 86_400_000) + offset);
+  const ref = (db: Firestore, uid = 'ana', offset = 0) => doc(db, 'daily', day(offset), 'scores', uid);
+  beforeEach(() => claim(as('ana'), 'ana', 'Ana'));
+
+  it('a player saves today\'s run and anyone reads the ranking', async () => {
+    await assertSucceeds(setDoc(ref(as('ana')), score(60, 2)));
+    await assertSucceeds(getDocs(collection(guest(), 'daily', day(), 'scores')));
+  });
+  it('rejects other days, guests, other players, fake nicknames, extra fields and implausible scores', async () => {
+    for (const offset of [-1, 1]) await assertFails(setDoc(ref(as('ana'), 'ana', offset), score(60, 2)));
+    await assertFails(setDoc(ref(guest()), score(60, 2)));
+    await assertFails(setDoc(ref(as('bob')), score(60, 2)));
+    await assertFails(setDoc(ref(as('ana')), score(60, 2, 'Admin')));
+    await assertFails(setDoc(ref(as('ana')), { ...score(60, 2), tag: 'EH' }));
+    await assertFails(setDoc(ref(as('ana')), score(999_980, 2)));
+  });
+  it('keeps the best run only, at most one every 10 s, and staff can delete it', async () => {
+    await setDoc(ref(as('ana')), score(100, 4));
+    await assertFails(setDoc(ref(as('ana')), score(40, 4)));
+    await assertFails(setDoc(ref(as('ana')), score(120, 4))); // too soon
+    await assertFails(deleteDoc(ref(as('ana'))));
+    await seedRole('mod', 'mod');
+    await assertSucceeds(deleteDoc(ref(as('mod'))));
+  });
+  it('a later better run replaces it', async () => {
+    const old = { ...score(100, 4), updatedAt: new Date(Date.now() - 60_000) };
+    await env.withSecurityRulesDisabled((ctx) => setDoc(ref(ctx.firestore() as unknown as Firestore), old));
+    await assertSucceeds(setDoc(ref(as('ana')), score(120, 4)));
+  });
+});
+
 describe('stats', () => {
   // Same day id as the rules and countPlay: days since 1970 in Argentina (UTC-3).
   const today = () => String(Math.floor((Date.now() - 3 * 3600_000) / 86_400_000));

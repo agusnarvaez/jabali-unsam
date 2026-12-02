@@ -122,10 +122,18 @@ service cloud.firestore {
       return (!('tag' in d) && !('career' in d))
         || (d.tag == get(profileDoc(uid)).data.school && d.career == get(profileDoc(uid)).data.career);
     }
+    // What an update must do besides: beat the best one, and not right after the last.
+    function beatsBest() {
+      return request.resource.data.best > resource.data.best
+        && request.time > resource.data.updatedAt + duration.value(10, 's');
+    }
     function validScore(uid) {
+      return request.resource.data.keys().hasOnly(['nickname', 'best', 'level', 'updatedAt', 'tag', 'career'])
+        && validTag(uid) && plausible(uid);
+    }
+    function plausible(uid) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['nickname', 'best', 'level', 'updatedAt', 'tag', 'career']) && validTag(uid)
-        && d.best is int && d.best > 0 && d.best % 20 == 0
+      return d.best is int && d.best > 0 && d.best % 20 == 0
         && d.level is int && d.level >= 1 && d.level <= 200
         && d.best < 56 * d.level * (d.level + 1)
         && d.updatedAt == request.time
@@ -134,12 +142,19 @@ service cloud.firestore {
     match /scores/{uid} {
       allow read: if true;
       allow create: if isOwner(uid) && validScore(uid);
-      allow update: if isOwner(uid) && validScore(uid)
-        && request.resource.data.best > resource.data.best
-        && request.time > resource.data.updatedAt + duration.value(10, 's');
+      allow update: if isOwner(uid) && validScore(uid) && beatsBest();
       allow update: if isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tag', 'career'])
         && validTag(uid); // the profile changed: the tag follows without a new record
       allow delete: if isStaff(); // a fake score
+    }
+
+    // daily/{day}/scores/{uid}: each player's best run of the daily challenge. Only today's can be written.
+    match /daily/{day}/scores/{uid} {
+      allow read: if true;
+      allow create, update: if isOwner(uid) && isToday(day) && plausible(uid)
+        && request.resource.data.keys().hasOnly(['nickname', 'best', 'level', 'updatedAt'])
+        && (resource == null || beatsBest());
+      allow delete: if isStaff();
     }
 
     // contributors/{uid}: request to join the GitHub repo (COLABORAR button), one per player. Nobody but the owner of
