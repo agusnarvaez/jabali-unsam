@@ -13,6 +13,7 @@ import { buildPuppet, militante, posePuppet, RIGS, shade, type Puppet, type Rig,
 import { COLORS, fit, isMuted, sfx, soundButton, textButton, textStyle, toggleMute } from './ui';
 import { iconTexture } from './icons';
 import { dressGuard } from './uniform';
+import { loadZone, zoneReady } from './zoneArt';
 
 const px = (v: number) => v * CELL;
 const POWER_UP_ICON = { mate: '🧉', credencial: '🪪' } as const;
@@ -108,7 +109,7 @@ export class GameScene extends Phaser.Scene {
     this.props = [];
     this.acc = 0;
 
-    this.bg = this.add.image(0, 0, 'tornaviasConBarra').setOrigin(0).setDisplaySize(width, height);
+    this.bg = this.add.image(0, 0, zoneFor(1).background).setOrigin(0).setDisplaySize(width, height);
     this.add.rectangle(0, 0, width, CELL, 0x000000, 0.8).setOrigin(0).setDepth(1000);
 
     this.aim = this.add.graphics();
@@ -211,7 +212,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private togglePause() {
-    if (this.s.over || this.overlay?.name === 'intro') return;
+    if (this.s.over || this.overlay?.name === 'intro' || this.overlay?.name === 'loading') return;
     if (this.overlay) return this.closeOverlay();
     const { width, height } = this.scale;
     const items: Phaser.GameObjects.GameObject[] = [
@@ -246,7 +247,32 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- story ----------
 
+  /** Freezes the game until the zone's drawings arrive (a slow connection, or somebody who plays faster than it). */
+  private async waitForZone() {
+    const { s } = this;
+    const text = this.add.text(0, -60, 'Cargando la zona...', { ...textStyle(22), align: 'center', lineSpacing: 10 }).setOrigin(0.5);
+    const leave = textButton(this, 0, 120, 'SALIR AL MENÚ', () => this.scene.start('menu'), 20, 'home');
+    this.openOverlay('loading', [
+      this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x000000, 0.8).setInteractive(),
+      this.add.rectangle(0, 0, 720, 380, COLORS.panel, 0.95).setStrokeStyle(4, 0xe8a33d), text, leave, leave.getData('icon'),
+    ]);
+    const loaded = await loadZone(this.textures, s.level).then(() => true, () => false);
+    if (this.s !== s || !this.overlay?.active || this.overlay.name !== 'loading') return; // they left meanwhile
+    if (loaded) {
+      this.closeOverlay();
+      return this.startZone();
+    }
+    text.setText('No se pudo cargar la zona.\nRevisá tu conexión.');
+    const retry = textButton(this, 0, 50, 'REINTENTAR', () => {
+      this.closeOverlay();
+      void this.waitForZone();
+    }, 24, 'retry');
+    this.overlay.add([retry, retry.getData('icon')]);
+  }
+
   private startZone() {
+    if (!zoneReady(this.textures, this.s.level)) return void this.waitForZone();
+    void loadZone(this.textures, this.s.level + 1).catch(() => undefined); // the next one, ahead of the rest of the campus
     const zone = zoneFor(this.s.level);
     this.bg.setTexture(zone.background).setDisplaySize(this.scale.width, this.scale.height).setTint(zone.tint);
     this.props.forEach((p) => p.destroy());

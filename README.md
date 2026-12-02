@@ -86,6 +86,7 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 - `public/sw.js`: service worker. Guarda una copia del juego para que abra rápido y sin conexión después de la primera
   visita (sólo en el build publicado; con `pnpm dev` no se registra). La página siempre se pide a la red primero, así
   cada deploy se ve en la siguiente carga.
+- `src/scenes/zoneArt.ts`: los dibujos de cada zona, que se bajan después del menú (antes sólo lo que hace falta para empezar).
 - `src/firebase/`: auth, apodos y ranking.
 - `admin.html` y `src/admin/`: el panel admin (sin Phaser), en `/admin.html`.
 - `scripts/import-art.mjs`: pasa el arte de `art/` (personajes por partes, fondos, vehículos) a `public/assets`.
@@ -96,7 +97,7 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 
 1. Dibujá el fondo (vista cenital, 3:2) y guardalo como `art/fondo-<nombre>.png`; `pnpm assets` lo recorta.
 2. En `src/story.ts`, calcá los obstáculos en celdas (15 × 12). En desarrollo, la tecla **O** los dibuja sobre el fondo.
-3. Agregá la zona a `CAMPUS` y a `docs/niveles.md` (el chequeo de documentación lo pide), y el fondo en `src/scenes/BootScene.ts`.
+3. Agregá la zona a `CAMPUS` y a `docs/niveles.md` (el chequeo de documentación lo pide). El fondo se baja solo (`src/scenes/zoneArt.ts`).
 
 ## Colaborar
 
