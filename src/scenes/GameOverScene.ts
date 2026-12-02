@@ -33,7 +33,7 @@ export class GameOverScene extends Phaser.Scene {
     // Uniforms this run wins (logic/skins.ts). Nothing to say if it can't be known now: MI CUENTA looks again.
     const award = async (p: Player, run: { best: number; level: number; daily?: boolean }) => {
       const names = await awardSkins(p, run).catch(() => []);
-      if (names.length && status.active) this.add.text(width / 2, 525, `¡UNIFORME NUEVO: ${names.join(' y ')}!\nElegilo en MI CUENTA.`, { ...textStyle(16, COLORS.accent), align: 'center', lineSpacing: 8 }).setOrigin(0.5);
+      if (names.length && status.active) this.add.text(width / 2, 525, `¡UNIFORME NUEVO: ${names.join(' y ')}!\nElegilo en MI CUENTA.`, { ...textStyle(16, COLORS.accent), align: 'center', lineSpacing: 8, wordWrap: { width: 900 } }).setOrigin(0.5);
     };
 
     const save = async (p: Player | null) => {
