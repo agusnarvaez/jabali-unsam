@@ -44,6 +44,35 @@ const actions = (...b: HTMLButtonElement[]) => el('td', { className: 'actions' }
 const date = (t?: { toDate(): Date }) => (t ? t.toDate().toLocaleDateString('es-AR') : '-');
 const count = async (c: string) => (await getCountFromServer(collection(db!, c))).data().count;
 
+/** Two steps before something that can't be undone: type ELIMINAR, then confirm. Closing it any other way is a no. */
+function confirmDelete(title: string, detail: string, action: string) {
+  return new Promise<boolean>((resolve) => {
+    let sure = false;
+    const dialog = Object.assign(document.createElement('dialog'), { className: 'confirm' });
+    const cancel = button('Cancelar', 'back', () => dialog.close());
+    const input = Object.assign(document.createElement('input'), { autocomplete: 'off', spellcheck: false });
+    const typed = () => input.value.trim() === 'ELIMINAR';
+    const next = button('Continuar', 'play', () => second());
+    const second = () => {
+      if (!typed()) return;
+      dialog.replaceChildren(el('h2', {}, '¿Seguro?'), el('p', {}, `${title} ${detail}`), el('p', { className: 'error' }, 'Esto no se puede deshacer.'),
+        el('div', { className: 'row' }, cancel, button(action, 'close', () => { sure = true; dialog.close(); }, 'danger')));
+      cancel.focus(); // so that Enter pressed twice doesn't delete
+    };
+    next.disabled = true;
+    input.oninput = () => { next.disabled = !typed(); };
+    input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); second(); } };
+    dialog.append(el('h2', {}, title), el('p', {}, detail), el('label', {}, 'Para seguir, escribí ELIMINAR', input), el('div', { className: 'row' }, cancel, next));
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(sure);
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    input.focus();
+  });
+}
+
 // Moderation, shared by Jugadores and Ranking.
 /** The best run and today's in the daily challenge. */
 function deleteScores(b: WriteBatch, uid: string) {
@@ -51,14 +80,14 @@ function deleteScores(b: WriteBatch, uid: string) {
   b.delete(doc(db!, 'daily', statsDay(), 'scores', uid));
 }
 async function deleteScore(uid: string, nick: string) {
-  if (!confirm(`¿Borrar el puntaje de ${nick}?`)) return false;
+  if (!await confirmDelete(`Borrar el puntaje de ${nick}.`, 'Se borra su récord y su puntaje de hoy en el desafío.', 'Borrar')) return false;
   const b = writeBatch(db!);
   deleteScores(b, uid);
   await b.commit();
   return true;
 }
 async function resetNickname(uid: string, nick: string) {
-  if (!confirm(`¿Resetear el apodo ${nick}? Se borra también su puntaje y elige otro apodo al volver a entrar.`)) return false;
+  if (!await confirmDelete(`Resetear el apodo ${nick}.`, 'Se borran también su récord y su puntaje de hoy en el desafío. Elige otro apodo al volver a entrar.', 'Resetear')) return false;
   const b = writeBatch(db!);
   b.delete(doc(db!, 'users', uid));
   b.delete(doc(db!, 'nicknames', nick.toLowerCase()));
