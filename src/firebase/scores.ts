@@ -1,5 +1,5 @@
 import {
-  collection, doc, getCountFromServer, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc, where,
+  collection, doc, getCountFromServer, getDoc, getDocs, getDocsFromServer, increment, limit, orderBy, query, serverTimestamp, setDoc, where,
 } from 'firebase/firestore';
 import { db } from './app';
 import type { Player } from './player';
@@ -16,6 +16,7 @@ export async function submitScore(p: Player, score: number, level: number) {
   if (score <= best) return { best, record: false };
   const tags = p.school && p.career ? rankingTags({ school: p.school, career: p.career }) : {};
   await setDoc(ref, { nickname: p.nickname, best: score, level, updatedAt: serverTimestamp(), ...tags });
+  forgetRecentScores();
   return { best: score, record: true };
 }
 
@@ -42,10 +43,26 @@ export async function topScores(n = 10): Promise<ScoreRow[]> {
   return snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<ScoreRow, 'uid'>) }));
 }
 
-/** Every player's best run, for the ranking by school and career (LeaderboardScene). */
+/**
+ * Every player's best run, for the ranking and the copa. From the server: without connection getDocs gives an empty list
+ * instead of failing, and the game would say nobody has played.
+ */
 export async function allScores(): Promise<ScoreRow[]> {
-  const snap = await getDocs(collection(db!, 'scores'));
+  const snap = await getDocsFromServer(collection(db!, 'scores'));
   return snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<ScoreRow, 'uid'>) }));
+}
+
+let recent: { rows: Promise<ScoreRow[]>; at: number } | null = null;
+/** Call it when this player's score or tags change, so the menu's copa line is read again. */
+export const forgetRecentScores = () => { recent = null; };
+/** allScores, at most every 10 minutes: the menu shows on every game and each read of a score is billed. */
+export function recentScores() {
+  if (!recent || Date.now() - recent.at > 600_000) {
+    const mine = { rows: allScores(), at: Date.now() };
+    recent = mine;
+    mine.rows.catch(() => { if (recent === mine) recent = null; }); // offline: try again next time
+  }
+  return recent.rows;
 }
 
 /** stats/{day}: the day in Argentina (UTC-3) as days since 1970, same as isToday in firestore.rules. */

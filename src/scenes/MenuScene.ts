@@ -1,7 +1,9 @@
 import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/app';
 import { onPlayer, type Player } from '../firebase/player';
-import { saveGuestScore } from '../firebase/scores';
+import { recentScores, saveGuestScore } from '../firebase/scores';
+import { cupPitch, type CupPitch } from '../logic/cup';
+import { bySchool } from '../logic/rankingStats';
 import { openAccount } from '../ui/accountDialog';
 import { openAuth } from '../ui/authDialog';
 import { openContribute } from '../ui/contributeDialog';
@@ -11,7 +13,7 @@ import {
   COLORS, effectsOn, fit, FONT, isMuted, soundButton, textStyle, toggleEffects, toggleMute, toggleTouch, touchOn,
   wholeArt,
 } from './ui';
-import { iconTexture, type Icon } from './icons';
+import { iconTexture, schoolIcon, type Icon } from './icons';
 
 const STORY = 'Junio de 2018. Un jabalí se metió en el\nCampus Miguelete. Sos de seguridad:\nencerralo sin lastimarlo.';
 // Keys drawn as keycaps (CÓMO JUGAR): labels, then what they do. 'o' is a plain "or" between two sets.
@@ -49,6 +51,7 @@ export class MenuScene extends Phaser.Scene {
   private help?: Phaser.GameObjects.Container;
   private player: Player | null = null;
   private top = 0; // y of the first menu item
+  private cup?: Phaser.GameObjects.Container; // the copa de escuelas line
 
   constructor() { super('menu'); }
 
@@ -65,7 +68,7 @@ export class MenuScene extends Phaser.Scene {
     this.mainItems = [
       { icon: () => 'play', label: () => 'JUGAR', action: () => this.scene.start('game') },
       { icon: () => 'help', label: () => 'CÓMO JUGAR', action: () => this.toggleHelp() },
-      ...(firebaseEnabled ? [{ icon: (): Icon => 'trophy', label: () => 'RANKING', action: () => this.scene.start('leaderboard') }] : []),
+      ...(firebaseEnabled ? [{ icon: (): Icon => 'trophy', label: () => 'RANKING', action: () => this.scene.start('leaderboard', { tab: 'jugadores' }) }] : []),
       {
         icon: () => 'user',
         label: () => (this.player?.nickname ? `MI CUENTA (${this.player.nickname})` : 'INICIAR SESIÓN'),
@@ -95,16 +98,22 @@ export class MenuScene extends Phaser.Scene {
     this.tweens.add({ targets: this.cursor, angle: { from: -6, to: 6 }, yoyo: true, repeat: -1, duration: 260, ease: 'Sine.easeInOut' });
     this.showItems(this.mainItems);
 
+    this.cup = undefined; // the one of an earlier visit went with its scene
     const refresh = () => this.refreshLabels();
     this.game.events.on('mute', refresh);
     document.addEventListener('fullscreenchange', refresh);
     const stopPlayer = onPlayer((p) => {
       this.player = p;
       refresh();
+      void this.showCup();
       // Signed in after playing as a guest: their best run from this device goes to the ranking (src/logic/guestScore.ts).
       if (p?.nickname)
         void saveGuestScore(p)
-          .then((r) => r && this.scene.isActive() && this.toast(r.record ? `Guardamos tus ${r.score} puntos de antes` : `Tu récord sigue siendo ${r.best}`))
+          .then((r) => {
+            if (!r || !this.scene.isActive()) return;
+            this.toast(r.record ? `Guardamos tus ${r.score} puntos de antes` : `Tu récord sigue siendo ${r.best}`);
+            void this.showCup(); // those points count for their school
+          })
           .catch(() => {}); // offline: kept for the next login
     });
     const stopControls = onControl((c) => {
@@ -187,6 +196,34 @@ export class MenuScene extends Phaser.Scene {
     if (!document.fullscreenEnabled) return this.toast('Este navegador no deja usar pantalla completa');
     // The whole page, not just the canvas: the touch controls and the login dialog live outside it.
     void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined);
+  }
+
+  /**
+   * The copa de escuelas at the foot of the menu: how the player's school is doing or, without a UNSAM profile, an
+   * invitation to join. Without connection there is no line.
+   */
+  private async showCup() {
+    if (!firebaseEnabled) return;
+    const rows = await recentScores().catch(() => null);
+    if (!rows || !this.scene.isActive()) return;
+    const pitch = cupPitch(bySchool(rows), this.player?.school); // the player now, who may have changed meanwhile
+    this.cup?.destroy();
+    const { width, height } = this.scale;
+    const text = this.add.text(0, 0, pitch.text, { ...textStyle(18), align: 'center', wordWrap: { width: 920 }, lineSpacing: 6 }).setOrigin(0.5);
+    const icon = this.add.image(-text.width / 2 - 30, 0, iconTexture(this, pitch.school ? schoolIcon(pitch.school) : 'trophy')).setTint(0xe8a33d);
+    const back = this.add.rectangle(-16, 0, text.width + 100, text.height + 26, 0x000000, 0.65).setStrokeStyle(3, 0xe8a33d, 0.6)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerover', () => text.setColor(COLORS.accent))
+      .on('pointerout', () => text.setColor(COLORS.fg))
+      .on('pointerdown', () => void this.openCup(pitch.goal));
+    this.cup = this.add.container(width / 2 + 16, height - 24 - back.height / 2, [back, icon, text]);
+  }
+
+  private async openCup(goal: CupPitch['goal']) {
+    if (this.help) return;
+    if (goal === 'ranking') return void this.scene.start('leaderboard', { tab: 'escuelas' });
+    const p = await openAuth(); // at once if they are already signed in
+    if (p && !p.school) openAccount(); // the UNSAM profile is there
   }
 
   /** A short message under the menu that fades out by itself. */
