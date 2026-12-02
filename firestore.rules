@@ -104,6 +104,32 @@ service cloud.firestore {
       allow create, update: if isOwner(uid) && validProfile(uid);
     }
 
+    // skins/{player} -> { won, days, chosen }: uniforms won by playing (src/logic/skins.ts). Only the player sees them, so the
+    // game decides who won what; the rules keep the document to what the game writes.
+    function skinIds() { return ['cuadros', 'noche', 'rayas', 'oro', 'camuflado', 'fuego']; }
+    match /skins/{uid} {
+      allow read: if isOwner(uid);
+      allow delete: if isOwner(uid) || isStaff();
+      allow create, update: if isOwner(uid) && request.resource.data.keys().hasOnly(['won', 'days', 'chosen'])
+        && request.resource.data.won is list && request.resource.data.won.size() <= skinIds().size()
+        && request.resource.data.won.hasOnly(skinIds())
+        && request.resource.data.days is list && request.resource.data.days.size() <= 5
+        && request.resource.data.chosen is string
+        && (request.resource.data.chosen == '' || request.resource.data.chosen in request.resource.data.won);
+    }
+
+    // contacts/{account} -> { player, email, name, verified }: who is behind each account, for the admin only (not mods).
+    // Copied from the account's own token, so nobody writes somebody else's email. The login dialog says it is kept.
+    match /contacts/{account} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == account);
+      allow create, update: if signedIn() && request.auth.uid == account
+        && request.resource.data == {
+          'player': me(), 'email': request.auth.token.get('email', ''), 'name': request.auth.token.get('name', ''),
+          'verified': request.auth.token.get('email_verified', false)
+        };
+      allow delete: if signedIn() && (request.auth.uid == account || resource.data.player == me() || isAdmin());
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isStaff();
       allow delete: if isStaff();

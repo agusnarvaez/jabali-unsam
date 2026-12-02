@@ -130,6 +130,64 @@ describe('roles', () => {
   });
 });
 
+describe('skins', () => {
+  const skins = (extra = {}) => ({ won: ['rayas', 'oro'], days: [20_000], chosen: 'oro', ...extra });
+  const ref = (db: Firestore) => doc(db, 'skins', 'ana');
+
+  it('a player keeps theirs', async () => {
+    await assertSucceeds(setDoc(ref(as('ana')), skins()));
+    await assertSucceeds(setDoc(ref(as('ana')), skins({ chosen: '' })));
+    await assertSucceeds(getDoc(ref(as('ana'))));
+    await assertSucceeds(deleteDoc(ref(as('ana'))));
+  });
+  it('rejects other players, and what the game does not write', async () => {
+    await assertFails(setDoc(ref(as('bob')), skins()));
+    await assertFails(setDoc(ref(guest()), skins()));
+    for (const bad of [{ chosen: 'fuego' }, { won: ['inventado'], chosen: '' }, { won: 'oro' }, { days: [1, 2, 3, 4, 5, 6] }, { extra: 1 }, { chosen: 1 }])
+      await assertFails(setDoc(ref(as('ana')), skins(bad)));
+    await assertFails(getDoc(ref(as('bob'))));
+  });
+});
+
+describe('contacts', () => {
+  const account = (uid: string, email: string, name?: string) => env.authenticatedContext(uid, { email, email_verified: true, ...(name ? { name } : {}) } as never)
+    .firestore() as unknown as Firestore;
+  const ana = () => account('ana', 'ana@gmail.com', 'Ana Gómez');
+  const contact = (extra = {}) => ({ player: 'ana', email: 'ana@gmail.com', name: 'Ana Gómez', verified: true, ...extra });
+  const ref = (db: Firestore, uid = 'ana') => doc(db, 'contacts', uid);
+
+  it('an account keeps its own email and name, as they are in it', async () => {
+    await assertSucceeds(setDoc(ref(ana()), contact()));
+    await assertSucceeds(setDoc(ref(ana()), contact()));
+    await assertSucceeds(getDoc(ref(ana())));
+    await assertSucceeds(setDoc(ref(account('bob', 'bob@x.com'), 'bob'), { player: 'bob', email: 'bob@x.com', name: '', verified: true }));
+    for (const fake of [{ email: 'otro@gmail.com' }, { name: 'Otra' }, { player: 'bob' }, { verified: false }, { extra: 1 }])
+      await assertFails(setDoc(ref(ana()), contact(fake)));
+    await assertFails(setDoc(ref(ana(), 'bob'), contact()));
+    await assertFails(setDoc(ref(guest()), contact()));
+  });
+  it('only the admin reads the others: not players, not mods', async () => {
+    await setDoc(ref(ana()), contact());
+    await seedRole('jefa', 'admin');
+    await seedRole('mod', 'mod');
+    await assertSucceeds(getDocs(collection(as('jefa'), 'contacts')));
+    for (const uid of ['bob', 'mod']) {
+      await assertFails(getDoc(ref(as(uid))));
+      await assertFails(getDocs(collection(as(uid), 'contacts')));
+    }
+    await assertFails(getDoc(ref(guest())));
+    await assertFails(deleteDoc(ref(as('bob'))));
+    await assertSucceeds(deleteDoc(ref(as('jefa'))));
+  });
+  it('a linked account is kept under its player, who can drop it', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'aliases', 'anaU'), { player: 'ana', unsam: true }));
+    const alias = account('anaU', 'ana@unsam.edu.ar', 'Ana');
+    await assertFails(setDoc(ref(alias, 'anaU'), { player: 'anaU', email: 'ana@unsam.edu.ar', name: 'Ana', verified: true }));
+    await assertSucceeds(setDoc(ref(alias, 'anaU'), { player: 'ana', email: 'ana@unsam.edu.ar', name: 'Ana', verified: true }));
+    await assertSucceeds(deleteDoc(ref(ana(), 'anaU')));
+  });
+});
+
 describe('moderation', () => {
   beforeEach(async () => {
     await seedRole('jefa', 'admin');

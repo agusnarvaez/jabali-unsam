@@ -44,6 +44,35 @@ const actions = (...b: HTMLButtonElement[]) => el('td', { className: 'actions' }
 const date = (t?: { toDate(): Date }) => (t ? t.toDate().toLocaleDateString('es-AR') : '-');
 const count = async (c: string) => (await getCountFromServer(collection(db!, c))).data().count;
 
+/** Two steps before something that can't be undone: type ELIMINAR, then confirm. Closing it any other way is a no. */
+function confirmDelete(title: string, detail: string, action: string) {
+  return new Promise<boolean>((resolve) => {
+    let sure = false;
+    const dialog = Object.assign(document.createElement('dialog'), { className: 'confirm' });
+    const cancel = button('Cancelar', 'back', () => dialog.close());
+    const input = Object.assign(document.createElement('input'), { autocomplete: 'off', spellcheck: false });
+    const typed = () => input.value.trim() === 'ELIMINAR';
+    const next = button('Continuar', 'play', () => second());
+    const second = () => {
+      if (!typed()) return;
+      dialog.replaceChildren(el('h2', {}, '¿Seguro?'), el('p', {}, `${title} ${detail}`), el('p', { className: 'error' }, 'Esto no se puede deshacer.'),
+        el('div', { className: 'row' }, cancel, button(action, 'close', () => { sure = true; dialog.close(); }, 'danger')));
+      cancel.focus(); // so that Enter pressed twice doesn't delete
+    };
+    next.disabled = true;
+    input.oninput = () => { next.disabled = !typed(); };
+    input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); second(); } };
+    dialog.append(el('h2', {}, title), el('p', {}, detail), el('label', {}, 'Para seguir, escribí ELIMINAR', input), el('div', { className: 'row' }, cancel, next));
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(sure);
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    input.focus();
+  });
+}
+
 // Moderation, shared by Jugadores and Ranking.
 /** The best run and today's in the daily challenge. */
 function deleteScores(b: WriteBatch, uid: string) {
@@ -51,14 +80,14 @@ function deleteScores(b: WriteBatch, uid: string) {
   b.delete(doc(db!, 'daily', statsDay(), 'scores', uid));
 }
 async function deleteScore(uid: string, nick: string) {
-  if (!confirm(`¿Borrar el puntaje de ${nick}?`)) return false;
+  if (!await confirmDelete(`Borrar el puntaje de ${nick}.`, 'Se borra su récord y su puntaje de hoy en el desafío.', 'Borrar')) return false;
   const b = writeBatch(db!);
   deleteScores(b, uid);
   await b.commit();
   return true;
 }
 async function resetNickname(uid: string, nick: string) {
-  if (!confirm(`¿Resetear el apodo ${nick}? Se borra también su puntaje y elige otro apodo al volver a entrar.`)) return false;
+  if (!await confirmDelete(`Resetear el apodo ${nick}.`, 'Se borran también su récord y su puntaje de hoy en el desafío. Elige otro apodo al volver a entrar.', 'Resetear')) return false;
   const b = writeBatch(db!);
   b.delete(doc(db!, 'users', uid));
   b.delete(doc(db!, 'nicknames', nick.toLowerCase()));
@@ -71,6 +100,19 @@ const modButtons = (uid: string, nick: string, refresh: () => unknown) => action
   button('Resetear apodo', 'retry', async () => (await resetNickname(uid, nick)) && refresh(), 'danger'),
 );
 
+interface Contact { player: string; email: string; name: string; verified: boolean }
+/** Who is behind each player, by player: more than one account if they linked another. Only for the admin. */
+async function contactsOf(uids: string[]) {
+  const of = new Map<string, Contact[]>();
+  if (role !== 'admin') return of;
+  for (let i = 0; i < uids.length; i += 30) { // Firestore's limit for `in`
+    const snap = await getDocs(query(collection(db!, 'contacts'), where('player', 'in', uids.slice(i, i + 30))));
+    snap.docs.map((d) => d.data() as Contact).forEach((c) => of.set(c.player, [...(of.get(c.player) ?? []), c]));
+  }
+  return of;
+}
+const lines = (texts: string[]) => el('td', {}, ...(texts.length ? texts : ['-']).map((t) => el('div', {}, t)));
+
 async function players(): Promise<Child[]> {
   const [users, scored] = await Promise.all([count('users'), count('scores')]);
   const body = el('div');
@@ -81,16 +123,19 @@ async function players(): Promise<Child[]> {
     const snap = await getDocs(query(collection(db!, 'users'), orderBy('createdAt', 'desc'), ...(last ? [startAfter(last)] : []), limit(PAGE)));
     last = snap.docs.at(-1);
     // ponytail: one read per row for the score; a batched `in` query if the page grows
-    const scores = await Promise.all(snap.docs.map((d) => getDoc(doc(db!, 'scores', d.id))));
+    const [contacts, scores] = await Promise.all([contactsOf(snap.docs.map((d) => d.id)), Promise.all(snap.docs.map((d) => getDoc(doc(db!, 'scores', d.id))))]);
     snap.docs.forEach((d, i) => {
       const s = scores[i].data(), nick = d.data().nickname as string;
-      rows.push([nick, date(d.data().createdAt), s?.best ?? '-', s?.level ?? '-', date(s?.updatedAt), modButtons(d.id, nick, () => render('jugadores'))]);
+      const who = contacts.get(d.id) ?? [];
+      const personal = role === 'admin' ? [lines([...new Set(who.map((c) => c.name).filter(Boolean))]), lines(who.map((c) => c.email + (c.verified ? '' : ' (sin verificar)')))] : [];
+      rows.push([nick, ...personal, date(d.data().createdAt), s?.best ?? '-', s?.level ?? '-', date(s?.updatedAt), modButtons(d.id, nick, () => render('jugadores'))]);
     });
-    body.replaceChildren(table(['Apodo', 'Alta', 'Récord', 'Nivel', 'Fecha récord', ''], rows));
+    body.replaceChildren(table(['Apodo', ...(role === 'admin' ? ['Nombre', 'Mail'] : []), 'Alta', 'Récord', 'Nivel', 'Fecha récord', ''], rows));
     more.hidden = snap.size < PAGE;
   }
   await page();
-  return [el('p', {}, `${users} jugadores con apodo, ${scored} con puntaje guardado.`), body, more];
+  return [el('p', {}, `${users} jugadores con apodo, ${scored} con puntaje guardado.`),
+    ...(role === 'admin' ? [el('p', {}, 'El nombre y el mail aparecen cuando el jugador vuelve a abrir el juego con su cuenta.')] : []), body, more];
 }
 
 async function ranking(): Promise<Child[]> {

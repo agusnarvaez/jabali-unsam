@@ -138,6 +138,9 @@ campus, que cambia a la medianoche. Se puede intentar las veces que quieras; cue
 Entrar también cambia el uniforme del guardia: negro con cuenta, y un color por escuela con perfil UNSAM
 (`src/logic/uniform.ts`; los colores son del juego, no los oficiales). Se recolorea sólo la tela de los dibujos.
 
+Además hay uniformes que se ganan jugando (`src/logic/skins.ts`): por puntos, por nivel o por el desafío del día. Se eligen
+en MI CUENTA y quedan en `skins/{jugador}`. El juego decide quién ganó cuál, porque sólo los ve cada jugador.
+
 Quien juega sin entrar no pierde su mejor partida: queda guardada en el dispositivo por 24 h (`src/logic/guestScore.ts`)
 y sube al ranking cuando entra, desde GUARDAR MI PUNTAJE al perder o desde el menú. Vence al día para que, en una
 compu compartida, el que viene después no se lleve el puntaje de otro.
@@ -152,8 +155,8 @@ El primer admin se crea a mano una sola vez: en la consola de Firebase, Firestor
 UID del usuario (Authentication, Usuarios) y el campo `role` = `admin`. Desde el cliente nadie puede crear un admin.
 
 El panel está en `/admin.html` (con `pnpm dev`, http://localhost:5173/admin.html). Entrás con Google y ves:
-- **Jugadores**: totales, cada jugador con su alta y su récord, y los botones BORRAR PUNTAJE y RESETEAR APODO (el jugador
-  elige otro al volver a entrar).
+- **Jugadores**: totales, cada jugador con su alta, su récord y, sólo para el admin, su nombre y su mail (`contacts/{cuenta}`), y los botones BORRAR PUNTAJE y RESETEAR APODO (el jugador
+  elige otro al volver a entrar). Los dos piden escribir ELIMINAR y después confirmar.
 - **Ranking**: el top 50, con las mismas acciones.
 - **Actividad**: partidas por día de los últimos 30 días, y la invitación a guardar el puntaje: vista, tocada y guardada.
 - **Comunidad**: cuántos jugadores tienen perfil UNSAM, por rol y por escuela.
