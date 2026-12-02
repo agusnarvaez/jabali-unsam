@@ -123,11 +123,15 @@ oferta oficial (unsam.edu.ar/oferta/carreras) y están en `src/logic/unsam.ts` y
 que coincidan); cada escuela tiene su ícono pixel en `src/scenes/icons.ts`. El perfil lo ven sólo el jugador y el staff;
 en el ranking se ven la escuela y la carrera (`tag` y `career` en `scores`).
 
-RANKING tiene tres pestañas (flechas o clic): JUGADORES, ESCUELAS (la copa: puntos sumados, promedio por jugador,
+RANKING tiene cuatro pestañas (flechas o clic): JUGADORES, HOY (el desafío del día), ESCUELAS (la copa: puntos sumados, promedio por jugador,
 jugadores y campeón de cada escuela, en `src/logic/rankingStats.ts`) y CARRERAS (las diez que más suman).
 
 El menú muestra la copa en un cartel (`src/logic/cup.ts`): cómo va tu escuela, que lleva a la pestaña ESCUELAS, o una
 invitación a sumarte si no tenés perfil UNSAM. Lee los puntajes como mucho cada 10 minutos y sin conexión no aparece.
+
+El DESAFÍO DEL DÍA arma cada zona con una semilla que sale de la fecha (`src/logic/daily.ts`): todos juegan el mismo
+campus, que cambia a la medianoche. Se puede intentar las veces que quieras; cuenta el mejor puntaje del día, en
+`daily/{día}/scores/{jugador}`, y no suma al ranking general ni a la copa.
 
 Entrar también cambia el uniforme del guardia: negro con cuenta, y un color por escuela con perfil UNSAM
 (`src/logic/uniform.ts`; los colores son del juego, no los oficiales). Se recolorea sólo la tela de los dibujos.

@@ -2,9 +2,10 @@ import * as Phaser from 'phaser';
 import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, ROWS, TRAPS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
 import { getPlayer } from '../firebase/player';
 import type { Side, Vec } from '../logic/board';
+import { dailyZones } from '../logic/daily';
 import { stride } from '../logic/gait';
 import { doorSpot, dropTrap, leaveZone, newGame, step, tackle, trapsLeft, type Body, type GameEvent, type GameState, type Vehicle } from '../logic/rules';
-import type { Rng } from '../logic/rng';
+import { seeded, type Rng } from '../logic/rng';
 import { dyeFor } from '../logic/uniform';
 import { CAMPUS, zoneFor } from '../story';
 import { held, onControl, type Control } from '../ui/controls';
@@ -66,6 +67,8 @@ let freeRoam = devFlag(FREE_KEY); // key F: no animals, clock stopped, exit open
 export class GameScene extends Phaser.Scene {
   private s!: GameState;
   private rng: Rng = Math.random;
+  private zoneRng: Rng = Math.random; // sets up each zone
+  private daily?: number; // the day, when playing the daily challenge
   private bg!: Phaser.GameObjects.Image;
   private guard!: Actor;
   private actors = new Map<number, Actor>();
@@ -89,9 +92,14 @@ export class GameScene extends Phaser.Scene {
 
   constructor() { super('game'); }
 
-  create() {
+  /** `daily`: the day of the challenge (src/logic/daily.ts). Start it with {} otherwise: Phaser keeps the last data. */
+  create({ daily }: { daily?: number }) {
     const { width, height } = this.scale;
-    this.s = newGame(this.rng);
+    this.daily = daily;
+    let playing: GameState | undefined; // none yet while its first zone is set up
+    this.rng = daily === undefined ? Math.random : seeded(daily);
+    this.zoneRng = daily === undefined ? Math.random : dailyZones(daily, () => playing?.level ?? 1);
+    this.s = playing = newGame(this.zoneRng);
     this.s.invulnerable = infiniteLives;
     this.time.paused = false;
     this.actors.clear();
@@ -161,7 +169,7 @@ export class GameScene extends Phaser.Scene {
       this.banner(`MUNDO LIBRE ${freeRoam ? 'ON' : 'OFF'}`);
       if (freeRoam) this.emptyZone();
     });
-    if (import.meta.env.DEV) kb.on('keydown-N', () => { if (freeRoam && !this.overlay) this.handle(leaveZone(this.s, this.rng)); });
+    if (import.meta.env.DEV) kb.on('keydown-N', () => { if (freeRoam && !this.overlay) this.handle(leaveZone(this.s, this.zoneRng)); });
     const stop = onControl((c) => this.control(c));
     document.body.classList.add('playing'); // touch controls: TRAMPA and TACLEAR only while playing (style.css)
     this.events.once('shutdown', () => { stop(); document.body.classList.remove('playing'); });
@@ -177,7 +185,7 @@ export class GameScene extends Phaser.Scene {
       const input = this.readInput();
       const events: GameEvent[] = [];
       while (this.acc >= STEP) {
-        events.push(...step(this.s, input, STEP, this.rng));
+        events.push(...step(this.s, input, STEP, this.rng, this.zoneRng));
         if (infiniteLives) this.s.lives = LIVES; // refilled before the HUD reads it, so no heart ever looks lost
         this.acc -= STEP;
       }
@@ -393,7 +401,7 @@ export class GameScene extends Phaser.Scene {
   private onGameOver() {
     sfx(this, 'wilhelm');
     this.banner('GAME OVER', COLORS.danger);
-    this.time.delayedCall(1800, () => this.scene.start('gameover', { score: this.s.score, level: this.s.level }));
+    this.time.delayedCall(1800, () => this.scene.start('gameover', { score: this.s.score, level: this.s.level, daily: this.daily }));
   }
 
   // ---------- rendering ----------
@@ -746,7 +754,7 @@ export class GameScene extends Phaser.Scene {
     this.hud.score.setText(`${this.s.score} PTS`);
     const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
-    this.hud.level.setText(`${freeRoam ? 'LIBRE   ' : infiniteLives ? 'INMORTAL   ' : ''}NIVEL ${this.s.level}`);
+    this.hud.level.setText(`${freeRoam ? 'LIBRE   ' : infiniteLives ? 'INMORTAL   ' : this.daily !== undefined ? 'DESAFÍO   ' : ''}NIVEL ${this.s.level}`);
   }
 
   /** The heart that was just lost jumps and fades, with a "-1 VIDA" next to it. */

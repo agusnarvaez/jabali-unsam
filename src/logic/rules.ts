@@ -447,8 +447,11 @@ export function dropTrap(s: GameState): GameEvent[] {
   return [{ type: 'trapPlaced', trap }, ...resolveContacts(s)];
 }
 
-/** Advances the game by `dt` seconds. `input` is the direction the player is pushing (any length, 0 = none). */
-export function step(s: GameState, input: Vec, dt: number, rng: Rng): GameEvent[] {
+/**
+ * Advances the game by `dt` seconds. `input` is the direction the player is pushing (any length, 0 = none). `zoneRng`
+ * sets up the next zone (the daily challenge has its own, see daily.ts).
+ */
+export function step(s: GameState, input: Vec, dt: number, rng: Rng, zoneRng = rng): GameEvent[] {
   if (s.over) return [];
   s.time += dt;
   const events: GameEvent[] = stepGuard(s, input, dt);
@@ -459,7 +462,7 @@ export function step(s: GameState, input: Vec, dt: number, rng: Rng): GameEvent[
   }
   events.push(...stepVehicle(s, dt, rng), ...resolveContacts(s), ...stepPowerUp(s, dt, rng));
   if (s.cleared) {
-    if (atEdge(s.guard, s.exit)) events.push(...leaveZone(s, rng));
+    if (atEdge(s.guard, s.exit)) events.push(...leaveZone(s, zoneRng));
     return events; // the clock stops while you walk to the exit
   }
   s.clock -= dt;
