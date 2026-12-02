@@ -3,6 +3,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './app';
 import type { Player } from './player';
+import { forgetGuestScore, readGuestScore } from '../logic/guestScore';
 import { rankingTags, type School } from '../logic/unsam';
 
 export interface ScoreRow { uid: string; nickname: string; best: number; level: number; tag?: School; career?: string }
@@ -16,6 +17,24 @@ export async function submitScore(p: Player, score: number, level: number) {
   const tags = p.school && p.career ? rankingTags({ school: p.school, career: p.career }) : {};
   await setDoc(ref, { nickname: p.nickname, best: score, level, updatedAt: serverTimestamp(), ...tags });
   return { best: score, record: true };
+}
+
+let uploading: Promise<{ score: number; best: number; record: boolean } | null> | null = null;
+
+/**
+ * Uploads the best run the player made as a guest on this device (src/logic/guestScore.ts), once they have a nickname.
+ * Resolves with what was saved, or null if there was nothing to save. Only one upload at a time: the menu and the game
+ * over can both ask right after a login. Kept on a failure (offline), to try again on the next login.
+ */
+export function saveGuestScore(p: Player) {
+  const kept = readGuestScore();
+  if (!p.nickname || !kept) return Promise.resolve(null);
+  return (uploading ??= submitScore(p, kept.best, kept.level)
+    .then((r) => {
+      forgetGuestScore();
+      return { score: kept.best, ...r };
+    })
+    .finally(() => { uploading = null; }));
 }
 
 export async function topScores(n = 10): Promise<ScoreRow[]> {
