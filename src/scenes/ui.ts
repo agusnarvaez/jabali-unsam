@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { SOUND_NAMES, SOUND_RATE, soundSamples } from '../logic/sounds';
 import { iconTexture, type Icon } from './icons';
 
 export const FONT = '"Press Start 2P", monospace';
@@ -55,7 +56,10 @@ export function textButton(scene: Phaser.Scene, x: number, y: number, label: str
   };
   paint(COLORS.fg);
   for (const o of img ? [t, img] : [t]) {
-    o.on('pointerover', () => paint(COLORS.accent)).on('pointerout', () => paint(COLORS.fg)).on('pointerdown', onClick);
+    o.on('pointerover', () => paint(COLORS.accent)).on('pointerout', () => paint(COLORS.fg)).on('pointerdown', () => {
+      sfx(scene, 'click', { volume: 0.25 });
+      onClick();
+    });
   }
   return t;
 }
@@ -90,7 +94,17 @@ export function toggleEffects() {
 }
 /** Plays a sound effect unless effects are off. */
 export function sfx(scene: Phaser.Scene, key: string, config?: Phaser.Types.Sound.SoundConfig) {
-  if (effects) scene.sound.play(key, config);
+  if (effects && scene.cache.audio.exists(key)) scene.sound.play(key, config);
+}
+/** Makes the interaction sounds (src/logic/sounds.ts). Browsers without Web Audio go without them. */
+export function makeSounds(scene: Phaser.Scene) {
+  const { context } = scene.sound as Partial<Phaser.Sound.WebAudioSoundManager>;
+  if (!context) return;
+  for (const name of SOUND_NAMES) {
+    const samples = soundSamples(name), buffer = context.createBuffer(1, samples.length, SOUND_RATE);
+    buffer.copyToChannel(samples, 0);
+    scene.cache.audio.add(name, buffer);
+  }
 }
 
 // On-screen touch controls: shown by default on touch screens, can be forced on or off.

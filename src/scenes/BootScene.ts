@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { buildPuppet, posePuppet, RIGS, shade, type Puppet } from './puppet';
-import { isMuted, textStyle } from './ui';
+import { isMuted, makeSounds, textStyle } from './ui';
 import { pieces, zoneArt } from './zoneArt';
 
 // Backgrounds and HUD come from the original TP (scripts/optimize-assets.mjs); characters from art/ (scripts/import-art.mjs).
@@ -82,6 +82,7 @@ export class BootScene extends Phaser.Scene {
     for (const key of [...Object.keys(PIECES).flatMap(piecesOf), 'guardia-dive', 'guardia-land', 'jabali-1', ...POSES, 'powerup-mate', 'powerup-credencial'])
       this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.sound.mute = isMuted();
+    makeSounds(this);
     // Phaser text needs the web font loaded first, or it renders with the fallback.
     await document.fonts.load('20px "Press Start 2P"').catch(() => undefined);
     this.add.text(0, 0, '', textStyle()); // warm up

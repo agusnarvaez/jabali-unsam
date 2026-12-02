@@ -8,7 +8,7 @@ import { bySchool } from '../logic/rankingStats';
 import { onControl } from '../ui/controls';
 import { canOfferInstall, install } from '../ui/install';
 import {
-  COLORS, effectsOn, fit, FONT, isMuted, soundButton, textStyle, toggleEffects, toggleMute, toggleTouch, touchOn,
+  COLORS, effectsOn, fit, FONT, isMuted, sfx, soundButton, textStyle, toggleEffects, toggleMute, toggleTouch, touchOn,
   wholeArt,
 } from './ui';
 import { iconTexture, schoolIcon, type Icon } from './icons';
@@ -178,7 +178,9 @@ export class MenuScene extends Phaser.Scene {
 
   private select(i: number) {
     if (this.help) return;
+    const before = this.selected;
     this.selected = Phaser.Math.Wrap(i, 0, this.items.length);
+    if (this.selected !== before) sfx(this, 'click', { volume: 0.12, rate: 0.8 });
     this.items.forEach((it, j) => {
       const on = j === this.selected;
       it.text?.setColor(on ? COLORS.accent : COLORS.fg);
@@ -190,6 +192,7 @@ export class MenuScene extends Phaser.Scene {
 
   private activate(i: number) {
     if (this.help) return this.toggleHelp();
+    sfx(this, 'click', { volume: 0.25 });
     this.items[i].action();
     this.refreshLabels();
   }
