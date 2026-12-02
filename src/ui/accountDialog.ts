@@ -2,7 +2,9 @@ import { deleteProfile, getProfile, linkAccount, listAliases, saveProfile, unlin
 import { auth } from '../firebase/app';
 import { getPlayer, logout } from '../firebase/player';
 import { ROLES, SCHOOLS, careersOf, isUnsamEmail, type Profile, type School, type UnsamRole } from '../logic/unsam';
+import { dyeFor } from '../logic/uniform';
 import { iconMask } from '../scenes/icons';
+import { paintDyed } from '../scenes/uniform';
 import { busy } from './busy';
 
 const dialog = document.querySelector<HTMLDialogElement>('#account')!;
@@ -23,7 +25,27 @@ function fillCareers(career?: string) {
   select('career').replaceChildren(...Object.entries(options).map(([value, label]) => new Option(label, value)));
   select('career').value = career && career in options ? career : Object.keys(options)[0];
 }
-select('school').onchange = () => fillCareers(select('career').value);
+
+// The uniform the guard wears, or would wear with the school being chosen.
+const uniform = document.querySelector<HTMLCanvasElement>('#account-uniform canvas')!.getContext('2d', { willReadFrequently: true })!;
+const [torso, head] = ['guardia-frente-3', 'guardia-frente-1'].map((name) => Object.assign(new Image(), { src: `/assets/${name}.webp` }));
+let shown = 0;
+async function showUniform(school: School | undefined, text: string) {
+  document.querySelector('#account-uniform figcaption')!.textContent = text;
+  const turn = ++shown; // the images load once; only the last choice gets drawn
+  try { await Promise.all([torso.decode(), head.decode()]); } catch { return; } // offline before they were ever loaded
+  if (turn !== shown) return;
+  paintDyed(uniform, dyeFor({ school }), (ctx) => {
+    const draw = (img: HTMLImageElement, w: number, y: number) => ctx.drawImage(img, (96 - w) / 2, y, w, (w * img.height) / img.width);
+    draw(torso, 62, 58);
+    draw(head, 66, 4);
+  });
+}
+select('school').onchange = () => {
+  fillCareers(select('career').value);
+  const school = select('school').value as School;
+  void showUniform(school, school === getPlayer()?.school ? 'Este es tu uniforme.' : 'Guardá el perfil para jugar con este uniforme.');
+};
 
 function say(text: string, kind: 'error' | 'loading' | '' = '') {
   msg.textContent = text;
@@ -63,6 +85,9 @@ async function refresh() {
   fillCareers(profile?.career);
   input('year').value = String(profile?.year ?? thisYear);
   $('#account-delete').hidden = !profile;
+  void (profile
+    ? showUniform(profile.school, 'Este es tu uniforme.')
+    : showUniform(undefined, via ? 'Elegí tu escuela para ver su uniforme.' : 'Este es tu uniforme. Con el perfil UNSAM jugás con el de tu escuela.'));
 }
 
 async function run(action: () => Promise<unknown>, button?: EventTarget | null) {

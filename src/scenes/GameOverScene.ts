@@ -65,7 +65,7 @@ export class GameOverScene extends Phaser.Scene {
   private invite(score: number, status: Phaser.GameObjects.Text) {
     const { width } = this.scale;
     const pitch = this.add.text(width / 2, 445, `¡${score} puntos! Entrá y guardalos en el ranking`, textStyle(18, COLORS.accent)).setOrigin(0.5);
-    const sub = this.add.text(width / 2, 478, 'Un toque con Google. Con tu perfil UNSAM, también suman para tu escuela.', textStyle(13)).setOrigin(0.5);
+    const sub = this.add.text(width / 2, 478, 'Con perfil UNSAM, suman para tu escuela y jugás con su uniforme.', textStyle(13)).setOrigin(0.5);
     rankFor(score)
       .then((rank) => pitch.active && pitch.setText(`¡${score} puntos! Quedarías ${rank}.º en el ranking`))
       .catch(() => {}); // offline: the generic line stays
