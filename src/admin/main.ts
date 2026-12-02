@@ -71,6 +71,19 @@ const modButtons = (uid: string, nick: string, refresh: () => unknown) => action
   button('Resetear apodo', 'retry', async () => (await resetNickname(uid, nick)) && refresh(), 'danger'),
 );
 
+interface Contact { player: string; email: string; name: string; verified: boolean }
+/** Who is behind each player, by player: more than one account if they linked another. Only for the admin. */
+async function contactsOf(uids: string[]) {
+  const of = new Map<string, Contact[]>();
+  if (role !== 'admin') return of;
+  for (let i = 0; i < uids.length; i += 30) { // Firestore's limit for `in`
+    const snap = await getDocs(query(collection(db!, 'contacts'), where('player', 'in', uids.slice(i, i + 30))));
+    snap.docs.map((d) => d.data() as Contact).forEach((c) => of.set(c.player, [...(of.get(c.player) ?? []), c]));
+  }
+  return of;
+}
+const lines = (texts: string[]) => el('td', {}, ...(texts.length ? texts : ['-']).map((t) => el('div', {}, t)));
+
 async function players(): Promise<Child[]> {
   const [users, scored] = await Promise.all([count('users'), count('scores')]);
   const body = el('div');
@@ -81,16 +94,19 @@ async function players(): Promise<Child[]> {
     const snap = await getDocs(query(collection(db!, 'users'), orderBy('createdAt', 'desc'), ...(last ? [startAfter(last)] : []), limit(PAGE)));
     last = snap.docs.at(-1);
     // ponytail: one read per row for the score; a batched `in` query if the page grows
-    const scores = await Promise.all(snap.docs.map((d) => getDoc(doc(db!, 'scores', d.id))));
+    const [contacts, scores] = await Promise.all([contactsOf(snap.docs.map((d) => d.id)), Promise.all(snap.docs.map((d) => getDoc(doc(db!, 'scores', d.id))))]);
     snap.docs.forEach((d, i) => {
       const s = scores[i].data(), nick = d.data().nickname as string;
-      rows.push([nick, date(d.data().createdAt), s?.best ?? '-', s?.level ?? '-', date(s?.updatedAt), modButtons(d.id, nick, () => render('jugadores'))]);
+      const who = contacts.get(d.id) ?? [];
+      const personal = role === 'admin' ? [lines([...new Set(who.map((c) => c.name).filter(Boolean))]), lines(who.map((c) => c.email + (c.verified ? '' : ' (sin verificar)')))] : [];
+      rows.push([nick, ...personal, date(d.data().createdAt), s?.best ?? '-', s?.level ?? '-', date(s?.updatedAt), modButtons(d.id, nick, () => render('jugadores'))]);
     });
-    body.replaceChildren(table(['Apodo', 'Alta', 'Récord', 'Nivel', 'Fecha récord', ''], rows));
+    body.replaceChildren(table(['Apodo', ...(role === 'admin' ? ['Nombre', 'Mail'] : []), 'Alta', 'Récord', 'Nivel', 'Fecha récord', ''], rows));
     more.hidden = snap.size < PAGE;
   }
   await page();
-  return [el('p', {}, `${users} jugadores con apodo, ${scored} con puntaje guardado.`), body, more];
+  return [el('p', {}, `${users} jugadores con apodo, ${scored} con puntaje guardado.`),
+    ...(role === 'admin' ? [el('p', {}, 'El nombre y el mail aparecen cuando el jugador vuelve a abrir el juego con su cuenta.')] : []), body, more];
 }
 
 async function ranking(): Promise<Child[]> {

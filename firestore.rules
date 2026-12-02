@@ -104,6 +104,18 @@ service cloud.firestore {
       allow create, update: if isOwner(uid) && validProfile(uid);
     }
 
+    // contacts/{account} -> { player, email, name, verified }: who is behind each account, for the admin only (not mods).
+    // Copied from the account's own token, so nobody writes somebody else's email. The login dialog says it is kept.
+    match /contacts/{account} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == account);
+      allow create, update: if signedIn() && request.auth.uid == account
+        && request.resource.data == {
+          'player': me(), 'email': request.auth.token.get('email', ''), 'name': request.auth.token.get('name', ''),
+          'verified': request.auth.token.get('email_verified', false)
+        };
+      allow delete: if signedIn() && (request.auth.uid == account || resource.data.player == me() || isAdmin());
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isStaff();
       allow delete: if isStaff();
