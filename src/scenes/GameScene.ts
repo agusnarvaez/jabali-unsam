@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, ROWS, TRAPS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
-import { getPlayer } from '../firebase/session';
+import { playerOrLast } from '../firebase/session';
 import type { Side, Vec } from '../logic/board';
 import { dailyZones } from '../logic/daily';
 import { stride } from '../logic/gait';
@@ -121,7 +121,7 @@ export class GameScene extends Phaser.Scene {
       .fillPoints(ARROW, true).strokePoints(ARROW, true);
     this.buildMinimap();
     this.trapSprites = Array.from({ length: TRAPS }, () => fit(this.add.image(0, 0, 'trampa'), CELL * 0.8, CELL * 0.8).setVisible(false));
-    dressGuard(this, dyeFor(getPlayer())); // the reward for signing in
+    dressGuard(this, dyeFor(playerOrLast())); // the reward for signing in
     this.guard = this.makeActor('guardia');
     this.guard.pop = 1;
 
