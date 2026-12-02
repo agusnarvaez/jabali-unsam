@@ -112,6 +112,8 @@ button.busy::before, .loading::before {
   animation: spin .6s steps(4) infinite;
 }
 button.busy .g-logo { display: none; }
+#auth-google { display: flex; align-items: center; justify-content: center; }
+#account .cols[hidden] { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   dialog[open], button.busy::before, .loading::before { animation: none; }
@@ -166,4 +168,4 @@ button.busy .g-logo { display: none; }
   content: ''; display: inline-block; width: 1.3em; height: 1.3em; margin-right: .5em; vertical-align: -.3em;
   background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
 }
-.g-logo { display: inline-flex; padding: 3px; margin-right: .6em; vertical-align: -.4em; background: #fff; border-radius: 50%; }
+.g-logo { display: inline-flex; padding: 3px; margin-right: .6em; background: #fff; border-radius: 50%; }

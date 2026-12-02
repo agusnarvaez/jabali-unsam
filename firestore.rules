@@ -46,13 +46,13 @@ service cloud.firestore {
         && t.get('email', '').matches('^[^@]+@(estudiantes[.])?unsam[.]edu[.]ar$');
     }
     match /links/{uid} {
-      allow create, update: if signedIn() && request.auth.uid == uid && exists(userDoc(uid))
+      allow create, update: if isOwner(uid) && exists(userDoc(uid))
         && request.resource.data.keys().hasOnly(['alias'])
         && request.resource.data.alias is string && request.resource.data.alias != uid;
-      allow delete: if signedIn() && (request.auth.uid == uid || request.auth.uid == resource.data.alias);
+      allow delete: if isOwner(uid) || (signedIn() && request.auth.uid == resource.data.alias);
     }
     match /aliases/{a} {
-      allow read, delete: if signedIn() && (request.auth.uid == a || resource.data.player == request.auth.uid);
+      allow read, delete: if signedIn() && (request.auth.uid == a || resource.data.player == me());
       allow create: if signedIn() && request.auth.uid == a
         && request.resource.data.keys().hasOnly(['player', 'unsam'])
         && request.resource.data.player is string

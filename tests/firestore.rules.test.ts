@@ -318,6 +318,27 @@ describe('linked accounts and UNSAM profile', () => {
     await assertSucceeds(setDoc(doc(db, 'scores', 'ana'), tags('EH', 'lic-filosofia'), { merge: true }));
     await assertFails(setDoc(doc(db, 'scores', 'ana'), { ...tags('EH', 'lic-filosofia'), best: 9999 }, { merge: true }));
   });
+  it('signed in with the alias, MI CUENTA reads, links and removes accounts like the player', async () => {
+    await link();
+    const alias = anaUnsam();
+    const mine = () => query(collection(alias, 'aliases'), where('player', '==', 'ana'));
+    await assertSucceeds(getDocs(mine()));
+    await assertSucceeds(getDoc(doc(alias, 'profiles', 'ana')));
+    await assertSucceeds(setDoc(doc(alias, 'profiles', 'ana'), profile('anaU')));
+    await assertSucceeds(setDoc(doc(alias, 'links', 'ana'), { alias: 'anaG2' }));
+    const other = google('anaG2', 'ana2@gmail.com'), b = writeBatch(other);
+    b.set(doc(other, 'aliases', 'anaG2'), { player: 'ana', unsam: false });
+    b.delete(doc(other, 'links', 'ana'));
+    await assertSucceeds(b.commit());
+    await assertSucceeds(deleteDoc(doc(alias, 'aliases', 'anaG2')));
+    await assertSucceeds(deleteDoc(doc(alias, 'links', 'ana')));
+    // Nobody else does, and once removed the alias doesn't either.
+    await assertFails(getDocs(query(collection(as('bob'), 'aliases'), where('player', '==', 'ana'))));
+    await assertFails(setDoc(doc(as('bob'), 'links', 'ana'), { alias: 'bob2' }));
+    await deleteDoc(doc(ana(), 'aliases', 'anaU'));
+    await assertFails(getDocs(mine()));
+    await assertFails(setDoc(doc(alias, 'links', 'ana'), { alias: 'anaG2' }));
+  });
   it('an alias of the admin is the admin', async () => {
     await seedRole('ana', 'admin');
     await link();
