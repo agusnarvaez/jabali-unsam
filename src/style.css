@@ -133,6 +133,12 @@ button.busy .g-logo { display: none; }
 #account-aliases li button { padding: 6px 8px; font-size: 10px; }
 #account-uniform { display: flex; align-items: center; gap: 14px; margin: 0; }
 #account-uniform canvas { flex: none; background: #6d7d35; border: 3px solid #f4ecd866; border-radius: 4px; }
+#account-skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+#account-skins button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; font-size: 9px; line-height: 1.5; }
+#account-skins button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+#account-skins button.locked canvas { filter: brightness(.12); }
+#account-skins button.locked { cursor: default; }
+#account-skins button::before { margin: 0; }
 #account .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
 @media (min-width: 760px) {
   #account .cols { display: grid; grid-template-columns: 1fr 1.25fr; gap: 32px; }

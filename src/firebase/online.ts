@@ -22,6 +22,7 @@ export const countStat = (stat: All.Stat) => void all().then((f) => f.countStat(
 export const rankFor = async (score: number, day?: number) => (await all()).rankFor(score, day);
 export const submitScore = async (p: Player, score: number, level: number) => (await all()).submitScore(p, score, level);
 export const submitDaily = async (p: Player, day: number, score: number, level: number) => (await all()).submitDaily(p, day, score, level);
+export const awardSkins = async (p: Player, run: { best: number; level: number; daily?: boolean }) => (await all()).awardSkins(p, run);
 export const saveGuestScore = async (p: Player) => (await all()).saveGuestScore(p);
 export const allScores = async () => (await all()).allScores();
 export const recentScores = async () => (await all()).recentScores();

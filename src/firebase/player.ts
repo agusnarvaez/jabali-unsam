@@ -5,6 +5,7 @@ import {
 import { doc, getDoc, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from './app';
 import { setPlayer } from './session';
+import { getWardrobe } from './skins';
 import type { School } from '../logic/unsam';
 
 export { getPlayer, onPlayer, type Player } from './session';
@@ -28,8 +29,8 @@ async function keepContact(user: User, player: string) {
 async function loadPlayer(user: User | null) {
   if (!user || !db) return setPlayer(null);
   const uid = await playerUid(user.uid);
-  const [snap, profile] = await Promise.all([getDoc(doc(db, 'users', uid)), getDoc(doc(db, 'profiles', uid))]);
-  setPlayer({ uid, nickname: snap.exists() ? (snap.data().nickname as string) : null, school: profile.data()?.school as School | undefined, career: profile.data()?.career as string | undefined });
+  const [snap, profile, wardrobe] = await Promise.all([getDoc(doc(db, 'users', uid)), getDoc(doc(db, 'profiles', uid)), getWardrobe(uid).catch(() => null)]); // a uniform is no reason not to get in
+  setPlayer({ uid, nickname: snap.exists() ? (snap.data().nickname as string) : null, school: profile.data()?.school as School | undefined, career: profile.data()?.career as string | undefined, skin: wardrobe?.chosen || undefined });
   if (snap.exists()) void keepContact(user, uid).catch(() => undefined); // playing doesn't depend on it
 }
 /** Reloads the player after linking an account or changing the profile. */

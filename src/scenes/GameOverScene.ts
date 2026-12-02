@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/config';
 import { getPlayer, type Player } from '../firebase/session';
-import { countStat, openAuth, rankFor, saveGuestScore, submitDaily, submitScore } from '../firebase/online';
+import { awardSkins, countStat, openAuth, rankFor, saveGuestScore, submitDaily, submitScore } from '../firebase/online';
 import { argentinaDay } from '../logic/daily';
 import { keepGuestScore } from '../logic/guestScore';
 import { onControl } from '../ui/controls';
@@ -30,6 +30,12 @@ export class GameOverScene extends Phaser.Scene {
     // Saving goes on if they leave this screen; by then there is no text to write on.
     const say = (text: string, color = COLORS.fg) => { if (status.active) status.setText(text).setColor(color); };
 
+    // Uniforms this run wins (logic/skins.ts). Nothing to say if it can't be known now: MI CUENTA looks again.
+    const award = async (p: Player, run: { best: number; level: number; daily?: boolean }) => {
+      const names = await awardSkins(p, run).catch(() => []);
+      if (names.length && status.active) this.add.text(width / 2, 525, `¡UNIFORME NUEVO: ${names.join(' y ')}!\nElegilo en MI CUENTA.`, { ...textStyle(16, COLORS.accent), align: 'center', lineSpacing: 8 }).setOrigin(0.5);
+    };
+
     const save = async (p: Player | null) => {
       if (!p?.nickname || score <= 0) return false;
       say('Guardando...');
@@ -37,10 +43,12 @@ export class GameOverScene extends Phaser.Scene {
         if (isDaily) {
           const r = await submitDaily(p, daily, score, level);
           say(!r ? 'Ese desafío ya cerró: hay uno nuevo' : r.record ? '¡TU MEJOR PUNTAJE DE HOY!' : `Tu mejor de hoy sigue siendo ${r.best}`);
+          if (r) void award(p, { best: score, level, daily: true });
           return !!r;
         }
         const r = await submitScore(p, score, level);
         say(r.record ? '¡NUEVO RÉCORD PERSONAL!' : `Tu récord sigue siendo ${r.best}`);
+        void award(p, { best: score, level });
         return true;
       } catch {
         say('No se pudo guardar el puntaje', COLORS.danger);
@@ -54,7 +62,7 @@ export class GameOverScene extends Phaser.Scene {
       if (p?.nickname) void save(p);
       else {
         if (!isDaily) keepGuestScore(score, level); // saved on this device until they sign in, here or later from the menu
-        this.invite(score, say, daily, isDaily ? save : undefined);
+        this.invite(score, say, award, daily, isDaily ? save : undefined);
       }
     }
 
@@ -73,7 +81,7 @@ export class GameOverScene extends Phaser.Scene {
    * school) and offer to keep it. stats counts how often the offer shows, is tapped and ends with the score saved.
    * `saveDaily` saves this run of the daily challenge; otherwise it is the best guest run kept on this device.
    */
-  private invite(score: number, say: (text: string, color?: string) => void, daily?: number, saveDaily?: (p: Player) => Promise<boolean>) {
+  private invite(score: number, say: (text: string, color?: string) => void, award: (p: Player, run: { best: number; level: number }) => Promise<void>, daily?: number, saveDaily?: (p: Player) => Promise<boolean>) {
     const { width } = this.scale;
     const where = saveDaily ? 'el desafío de hoy' : 'el ranking';
     const pitch = this.add.text(width / 2, 445, `¡${score} puntos! Entrá y guardalos en ${where}`, textStyle(18, COLORS.accent)).setOrigin(0.5);
@@ -96,6 +104,7 @@ export class GameOverScene extends Phaser.Scene {
         const r = await saveGuestScore(player); // the best guest run on this device: this one or an earlier one
         if (!r) return say('Ya está guardado');
         countStat('inviteSaved');
+        void award(player, { best: r.score, level: r.level });
         say(r.record ? `¡GUARDADO! ${r.score} PUNTOS EN EL RANKING` : `Tu récord sigue siendo ${r.best}`);
       } catch {
         say('No se pudo guardar: lo intentamos cuando vuelvas a entrar', COLORS.danger);

@@ -138,6 +138,9 @@ campus, que cambia a la medianoche. Se puede intentar las veces que quieras; cue
 Entrar también cambia el uniforme del guardia: negro con cuenta, y un color por escuela con perfil UNSAM
 (`src/logic/uniform.ts`; los colores son del juego, no los oficiales). Se recolorea sólo la tela de los dibujos.
 
+Además hay uniformes que se ganan jugando (`src/logic/skins.ts`): por puntos, por nivel o por el desafío del día. Se eligen
+en MI CUENTA y quedan en `skins/{jugador}`. El juego decide quién ganó cuál, porque sólo los ve cada jugador.
+
 Quien juega sin entrar no pierde su mejor partida: queda guardada en el dispositivo por 24 h (`src/logic/guestScore.ts`)
 y sube al ranking cuando entra, desde GUARDAR MI PUNTAJE al perder o desde el menú. Vence al día para que, en una
 compu compartida, el que viene después no se lleve el puntaje de otro.

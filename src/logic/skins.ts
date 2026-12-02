@@ -1,0 +1,42 @@
+// Uniforms won by playing. Same ids as the skins rules in firestore.rules (skins.test.ts checks).
+import type { Cloth } from './uniform';
+
+/** What a player has done so far. `days`: how many different days they saved a run of the daily challenge. */
+export interface Feats { best: number; level: number; days: number }
+export interface Skin { name: string; how: string; cloth: Cloth; won: (f: Feats) => boolean }
+
+/** Blotches: smooth noise made of a few waves, always the same. */
+const blotch = (x: number, y: number) => Math.sin(x / 13 + Math.sin(y / 9) * 1.7) + Math.sin(y / 11 + Math.sin(x / 15) * 2.1);
+
+export const SKINS: Record<string, Skin> = {
+  cuadros: {
+    name: 'Cuadros', how: 'Guardá un puntaje en el desafío del día', won: (f) => f.days >= 1,
+    cloth: (x, y) => ((Math.floor(x / 22) + Math.floor(y / 22)) % 2 ? { hue: 185, sat: 0.7, light: 1.3 } : { hue: 300, sat: 0.6, light: 1.2 }),
+  },
+  noche: {
+    name: 'Noche', how: 'Guardá puntajes en 3 desafíos distintos', won: (f) => f.days >= 3,
+    cloth: (x, y) => ((x * 7 + y * 13) % 97 < 3 ? { hue: 50, sat: 0.9, light: 2.4 } : { hue: 250, sat: 0.6, light: 0.7 }),
+  },
+  rayas: {
+    name: 'Rayas', how: 'Hacé 500 puntos', won: (f) => f.best >= 500,
+    cloth: (_x, y) => (Math.floor(y / 16) % 2 ? { hue: 0, sat: 0.02, light: 2.1 } : { hue: 250, sat: 0.1, light: 0.6 }),
+  },
+  oro: {
+    name: 'Oro', how: 'Hacé 1500 puntos', won: (f) => f.best >= 1500,
+    cloth: (x, y) => ({ hue: 46, sat: 0.9, light: 1.35 + Math.sin((x + y) / 18) * 0.35 }),
+  },
+  camuflado: {
+    name: 'Camuflado', how: 'Llegá al nivel 6', won: (f) => f.level >= 6,
+    cloth: (x, y) => {
+      const b = blotch(x, y);
+      return b > 0.6 ? { hue: 35, sat: 0.35, light: 0.8 } : b < -0.5 ? { hue: 95, sat: 0.35, light: 0.75 } : { hue: 75, sat: 0.35, light: 1.15 };
+    },
+  },
+  fuego: {
+    name: 'Fuego', how: 'Llegá al nivel 12', won: (f) => f.level >= 12,
+    cloth: (x, y) => ({ hue: 26 + Math.sin(y / 26 + Math.sin(x / 14) * 1.2) * 24, sat: 0.9, light: 1.3 }),
+  },
+};
+
+/** The skins these feats win that were not won yet. */
+export const newlyWon = (won: string[], feats: Feats) => Object.keys(SKINS).filter((id) => !won.includes(id) && SKINS[id].won(feats));

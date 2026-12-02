@@ -130,6 +130,25 @@ describe('roles', () => {
   });
 });
 
+describe('skins', () => {
+  const skins = (extra = {}) => ({ won: ['rayas', 'oro'], days: [20_000], chosen: 'oro', ...extra });
+  const ref = (db: Firestore) => doc(db, 'skins', 'ana');
+
+  it('a player keeps theirs', async () => {
+    await assertSucceeds(setDoc(ref(as('ana')), skins()));
+    await assertSucceeds(setDoc(ref(as('ana')), skins({ chosen: '' })));
+    await assertSucceeds(getDoc(ref(as('ana'))));
+    await assertSucceeds(deleteDoc(ref(as('ana'))));
+  });
+  it('rejects other players, and what the game does not write', async () => {
+    await assertFails(setDoc(ref(as('bob')), skins()));
+    await assertFails(setDoc(ref(guest()), skins()));
+    for (const bad of [{ chosen: 'fuego' }, { won: ['inventado'], chosen: '' }, { won: 'oro' }, { days: [1, 2, 3, 4, 5, 6] }, { extra: 1 }, { chosen: 1 }])
+      await assertFails(setDoc(ref(as('ana')), skins(bad)));
+    await assertFails(getDoc(ref(as('bob'))));
+  });
+});
+
 describe('contacts', () => {
   const account = (uid: string, email: string, name?: string) => env.authenticatedContext(uid, { email, email_verified: true, ...(name ? { name } : {}) } as never)
     .firestore() as unknown as Firestore;
