@@ -2,7 +2,9 @@ import { deleteProfile, getProfile, linkAccount, listAliases, saveProfile, unlin
 import { auth } from '../firebase/app';
 import { getPlayer, logout } from '../firebase/player';
 import { ROLES, SCHOOLS, careersOf, isUnsamEmail, type Profile, type School, type UnsamRole } from '../logic/unsam';
-import { dyeFor } from '../logic/uniform';
+import { awardForBest, getWardrobe, wearSkin, type Wardrobe } from '../firebase/skins';
+import { SKINS } from '../logic/skins';
+import { dyeFor, type Cloth } from '../logic/uniform';
 import { iconMask } from '../scenes/icons';
 import { paintDyed } from '../scenes/uniform';
 import { busy } from './busy';
@@ -33,16 +35,41 @@ function fillCareers(career?: string) {
 const uniform = document.querySelector<HTMLCanvasElement>('#account-uniform canvas')!.getContext('2d', { willReadFrequently: true })!;
 const [torso, head] = ['guardia-frente-3', 'guardia-frente-1'].map((name) => Object.assign(new Image(), { src: `/assets/${name}.webp` }));
 let shown = 0;
-async function showUniform(school: School | undefined, text: string) {
+async function showUniform(school: School | undefined, text: string, skin?: string) {
   document.querySelector('#account-uniform figcaption')!.textContent = text;
   const turn = ++shown; // the images load once; only the last choice gets drawn
   try { await Promise.all([torso.decode(), head.decode()]); } catch { return; } // offline before they were ever loaded
   if (turn !== shown) return;
-  paintDyed(uniform, dyeFor({ school }), (ctx) => {
-    const draw = (img: HTMLImageElement, w: number, y: number) => ctx.drawImage(img, (96 - w) / 2, y, w, (w * img.height) / img.width);
+  drawGuard(uniform, dyeFor({ school, skin }));
+}
+/** The guard, as big as the canvas (96 x 136 scaled). */
+function drawGuard(canvas: CanvasRenderingContext2D, cloth: Cloth | undefined) {
+  const k = canvas.canvas.width / 96;
+  paintDyed(canvas, cloth, (ctx) => {
+    const draw = (img: HTMLImageElement, w: number, y: number) => ctx.drawImage(img, ((96 - w) / 2) * k, y * k, w * k, ((w * img.height) / img.width) * k);
     draw(torso, 62, 58);
     draw(head, 66, 4);
   });
+}
+
+/** The uniforms: their own (school or account) first, then the ones to win. */
+async function showSkins(w: Wardrobe) {
+  const own = { name: 'El tuyo', how: '', cloth: dyeFor({ school: getPlayer()!.school }) };
+  try { await Promise.all([torso.decode(), head.decode()]); } catch { /* names only */ }
+  document.querySelector('#account-skins')!.replaceChildren(...[['', own] as const, ...Object.entries(SKINS)].map(([id, skin]) => {
+    const has = !id || w.won.includes(id);
+    const b = Object.assign(document.createElement('button'), { type: 'button' });
+    b.classList.toggle('locked', !has);
+    b.dataset.icon = has ? 'user' : 'key';
+    b.style.setProperty('--icon', iconMask(has ? 'user' : 'key'));
+    b.setAttribute('aria-pressed', String(has && w.chosen === id));
+    const canvas = Object.assign(document.createElement('canvas'), { width: 48, height: 68 });
+    if (torso.complete && torso.naturalWidth) drawGuard(canvas.getContext('2d', { willReadFrequently: true })!, skin.cloth);
+    b.append(canvas, has ? skin.name : skin.how);
+    b.onclick = has ? (e) => run(async () => { await wearSkin(getPlayer()!, id); say('Listo: en la próxima partida jugás con ese uniforme.'); }, e.currentTarget)
+      : () => say(`${skin.name}: ${skin.how.toLowerCase()}.`);
+    return b;
+  }));
 }
 select('school').onchange = () => {
   fillCareers(select('career').value);
@@ -69,7 +96,8 @@ function quitButton(onclick: (e: MouseEvent) => void) {
 async function refresh() {
   const p = getPlayer()!;
   $('#account-who').textContent = `Jugás como ${p.nickname}.`;
-  const [aliases, profile] = await Promise.all([listAliases(p.uid), getProfile(p.uid)]);
+  const [aliases, profile, wardrobe] = await Promise.all([listAliases(p.uid), getProfile(p.uid), getWardrobe(p.uid)]);
+  void showSkins(wardrobe);
   const me = auth!.currentUser!;
   via = isUnsamEmail(me.email) ? me.uid : (aliases.find((a) => a.unsam)?.uid ?? null);
 
@@ -93,8 +121,8 @@ async function refresh() {
   input('year').value = String(profile?.year ?? thisYear);
   $('#account-delete').hidden = !profile;
   void (profile
-    ? showUniform(profile.school, 'Este es tu uniforme.')
-    : showUniform(undefined, via ? 'Elegí tu escuela para ver su uniforme.' : 'Este es tu uniforme. Con el perfil UNSAM jugás con el de tu escuela.'));
+    ? showUniform(profile.school, 'Este es tu uniforme.', wardrobe.chosen)
+    : showUniform(undefined, via ? 'Elegí tu escuela para ver su uniforme.' : 'Este es tu uniforme. Con el perfil UNSAM jugás con el de tu escuela.', wardrobe.chosen));
 }
 
 async function run(action: () => Promise<unknown>, button?: EventTarget | null) {
@@ -117,7 +145,7 @@ export function openAccount() {
   say('Cargando tu cuenta...', 'loading');
   columns.hidden = true; // nothing to fill in until it is known what they had
   dialog.showModal();
-  void refresh().then(() => {
+  void awardForBest(getPlayer()!).catch(() => undefined).then(refresh).then(() => {
     columns.hidden = false;
     say('');
   }, () => say('No se pudo cargar tu cuenta. Cerrá y probá de nuevo.', 'error'));

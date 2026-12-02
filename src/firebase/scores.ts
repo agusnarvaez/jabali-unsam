@@ -41,7 +41,7 @@ export async function dailyScores(): Promise<ScoreRow[]> {
   return snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<ScoreRow, 'uid'>) }));
 }
 
-let uploading: Promise<{ score: number; best: number; record: boolean } | null> | null = null;
+let uploading: Promise<{ score: number; level: number; best: number; record: boolean } | null> | null = null;
 
 /**
  * Uploads the best run the player made as a guest on this device (src/logic/guestScore.ts), once they have a nickname.
@@ -54,7 +54,7 @@ export function saveGuestScore(p: Player) {
   return (uploading ??= submitScore(p, kept.best, kept.level)
     .then((r) => {
       forgetGuestScore();
-      return { score: kept.best, ...r };
+      return { score: kept.best, level: kept.level, ...r };
     })
     .finally(() => { uploading = null; }));
 }

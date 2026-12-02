@@ -1,12 +1,12 @@
 import type * as Phaser from 'phaser';
-import { dyePixels, type Dye } from '../logic/uniform';
+import { dyePixels, type Cloth } from '../logic/uniform';
 
 type Drawing = HTMLImageElement | HTMLCanvasElement;
 const drawings = new Map<string, Drawing>(); // the guard's textures as drawn, kept to dye them again from scratch
-let worn: Dye | undefined;
+let worn: Cloth | undefined;
 
 /** Dresses the guard: recolours all his textures. Call it before drawing him; nothing to do if he already wears it. */
-export function dressGuard(scene: Phaser.Scene, dye: Dye | undefined) {
+export function dressGuard(scene: Phaser.Scene, dye: Cloth | undefined) {
   if (dye === worn) return;
   for (const key of scene.textures.getTextureKeys().filter((k) => k.startsWith('guardia-'))) {
     const drawn = drawings.get(key) ?? (scene.textures.get(key).getSourceImage() as Drawing);
@@ -23,12 +23,12 @@ export function dressGuard(scene: Phaser.Scene, dye: Dye | undefined) {
 }
 
 /** Clears a canvas, draws on it and dyes the cloth in what was drawn. */
-export function paintDyed(ctx: CanvasRenderingContext2D, dye: Dye | undefined, draw: (ctx: CanvasRenderingContext2D) => void) {
+export function paintDyed(ctx: CanvasRenderingContext2D, dye: Cloth | undefined, draw: (ctx: CanvasRenderingContext2D) => void) {
   const { width, height } = ctx.canvas;
   ctx.clearRect(0, 0, width, height);
   draw(ctx);
   if (!dye) return;
   const image = ctx.getImageData(0, 0, width, height);
-  dyePixels(image.data, dye);
+  dyePixels(image.data, dye, width);
   ctx.putImageData(image, 0, 0);
 }

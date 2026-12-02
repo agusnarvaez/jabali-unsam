@@ -4,7 +4,7 @@ import { SCHOOLS } from './unsam';
 
 const dyed = (rgb: number[], dye = SCHOOL_DYES.EH) => {
   const px = Uint8Array.from([...rgb, 200]);
-  dyePixels(px, dye);
+  dyePixels(px, dye, 1);
   return [...px];
 };
 
