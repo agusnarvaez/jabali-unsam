@@ -42,6 +42,7 @@ export async function listAliases(player: string): Promise<Alias[]> {
 /** QUITAR: the account stops playing as this player. Also drops a pending link, in case one was left half done. */
 export async function unlink(alias: string) {
   await deleteDoc(doc(db!, 'aliases', alias));
+  await deleteDoc(doc(db!, 'contacts', alias)).catch(() => undefined); // it may never have signed in
   await deleteDoc(doc(db!, 'links', getPlayer()!.uid));
 }
 

@@ -152,7 +152,7 @@ El primer admin se crea a mano una sola vez: en la consola de Firebase, Firestor
 UID del usuario (Authentication, Usuarios) y el campo `role` = `admin`. Desde el cliente nadie puede crear un admin.
 
 El panel está en `/admin.html` (con `pnpm dev`, http://localhost:5173/admin.html). Entrás con Google y ves:
-- **Jugadores**: totales, cada jugador con su alta y su récord, y los botones BORRAR PUNTAJE y RESETEAR APODO (el jugador
+- **Jugadores**: totales, cada jugador con su alta, su récord y, sólo para el admin, su nombre y su mail (`contacts/{cuenta}`), y los botones BORRAR PUNTAJE y RESETEAR APODO (el jugador
   elige otro al volver a entrar).
 - **Ranking**: el top 50, con las mismas acciones.
 - **Actividad**: partidas por día de los últimos 30 días, y la invitación a guardar el puntaje: vista, tocada y guardada.
