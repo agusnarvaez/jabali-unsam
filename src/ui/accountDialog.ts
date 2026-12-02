@@ -106,6 +106,7 @@ async function run(action: () => Promise<unknown>, button?: EventTarget | null) 
 
 /** MI CUENTA: linked accounts, the UNSAM profile and SALIR. */
 export function openAccount() {
+  if (dialog.open) return;
   say('Cargando tu cuenta...', 'loading');
   dialog.showModal();
   void run(async () => say(''));

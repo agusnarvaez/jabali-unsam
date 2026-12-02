@@ -1,20 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { firebaseEnabled, options, useEmulators } from './config';
 
-const env = import.meta.env;
-const config = {
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
-};
-const useEmulators = env.VITE_USE_EMULATORS === '1';
-
-/** Without config the game still runs as guest-only (no login, no ranking). */
-export const firebaseEnabled = Boolean(config.apiKey) || useEmulators;
-
-const options = useEmulators && !config.apiKey ? { apiKey: 'demo', projectId: 'demo-jabali' } : config;
+export { firebaseEnabled };
 
 /** Auth and Firestore of one Firebase app; `name` makes a second one, signed in apart (linking accounts). */
 export function firebaseApp(name?: string) {

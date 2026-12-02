@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { CELL, COLS, COMBO_WINDOW, CROUCH_TIME, DIVE_REACH, DIVE_TIME, GUARD_SPEED, LAND_TIME, LIVES, ROWS, TRAPS, STEP, TACKLE_DISTANCE, VEHICLE_HALF_WIDTH } from '../config';
-import { getPlayer } from '../firebase/player';
+import { getPlayer } from '../firebase/session';
 import type { Side, Vec } from '../logic/board';
 import { dailyZones } from '../logic/daily';
 import { stride } from '../logic/gait';
