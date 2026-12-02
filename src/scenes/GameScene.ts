@@ -56,8 +56,12 @@ const POSE_SIZE: Record<string, number> = {
   'guardia-dive': 1.55, 'guardia-land': 1.75, 'guardia-dive-frente': 1.1, 'guardia-land-frente': 1.4,
   'guardia-dive-espaldas': 1.4, 'guardia-land-espaldas': 1.2, 'guardia-golpe-vuela': 1.4, 'guardia-golpe-tirado': 1.75,
 };
+const HIT_STOP = 0.07; // a blow freezes the game this long, so it is felt
+const TRAP_DOWN = 90; // ms from the button to the trap touching the floor, while he crouches
+const BUFFER = 0.15; // a button pressed this long before he can act still counts
+const SQUEAL_AT = 0.38; // the squeal of grito.mp3 comes this late: catches skip to it
 const HURT_FLIGHT = 0.35; // knocked over: seconds in the air before he hits the grass
-const COIL_TIME = 0.07; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
+const COIL_TIME = 0.03; // the guard crouches this long before he flies (part of DIVE_TIME, the dive itself is not delayed)
 // Dev-only switches, saved in the browser so reloads (every code change) keep them.
 const devFlag = (key: string) => import.meta.env.DEV && (() => { try { return localStorage.getItem(key) === '1'; } catch { return false; } })();
 const saveFlag = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* storage blocked: lasts until reload */ } };
@@ -89,6 +93,9 @@ export class GameScene extends Phaser.Scene {
   private hud!: Record<'clock' | 'score' | 'level' | 'combo', Phaser.GameObjects.Text>;
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
   private overlay?: Phaser.GameObjects.Container; // zone intro or pause menu; the game is frozen while it is up
+  private freeze = 0; // seconds of hit stop left
+  private pressed?: { c: Control; left: number }; // waiting for him to be able to act
+  private flying = 0; // points of the animals still on their way to the score
   private acc = 0; // unsimulated time (fixed-step accumulator)
 
   constructor() { super('game'); }
@@ -103,6 +110,7 @@ export class GameScene extends Phaser.Scene {
     this.s = playing = newGame(this.zoneRng);
     this.s.invulnerable = infiniteLives;
     this.time.paused = false;
+    [this.freeze, this.flying, this.pressed] = [0, 0, undefined];
     this.actors.clear();
     this.overlay = undefined;
     this.powerUpSprite = undefined;
@@ -181,7 +189,11 @@ export class GameScene extends Phaser.Scene {
   // ---------- loop ----------
 
   update(_time: number, delta: number) {
-    if (!this.overlay && !this.s.over) {
+    if (!this.overlay && this.freeze > 0) {
+      this.freeze -= delta / 1000;
+      delta = 0;
+    } else if (!this.overlay && !this.s.over) {
+      this.retry(delta / 1000);
       this.acc = Math.min(this.acc + delta / 1000, 0.25); // after a hiccup, catch up at most 1/4 s
       const input = this.readInput();
       const events: GameEvent[] = [];
@@ -207,8 +219,33 @@ export class GameScene extends Phaser.Scene {
   private control(c: Control) {
     if (this.overlay?.name === 'intro') return this.closeOverlay(); // any input dismisses the zone intro
     if (this.overlay || this.s.over) return;
-    if (c === 'trap') this.handle(dropTrap(this.s));
-    if (c === 'tackle') this.handle(tackle(this.s));
+    if (c !== 'trap' && c !== 'tackle') return;
+    this.pressed = undefined;
+    if (this.act(c)) return;
+    if (c === 'trap' && !trapsLeft(this.s)) this.deny();
+    else this.pressed = { c, left: BUFFER };
+  }
+
+  private act(c: Control) {
+    const events = c === 'trap' ? dropTrap(this.s) : tackle(this.s);
+    this.handle(events);
+    return events.length > 0;
+  }
+
+  /** A button pressed a moment too early (still getting up, say) works as soon as he can act. */
+  private retry(dt: number) {
+    const p = this.pressed;
+    if (!p) return;
+    this.pressed = undefined;
+    if (this.act(p.c)) return;
+    if ((p.left -= dt) > 0) this.pressed = p;
+    else if (p.c === 'trap') this.deny();
+  }
+
+  /** No trap can go there, or none are left: says so instead of doing nothing. */
+  private deny() {
+    sfx(this, 'deny', { volume: 0.3 });
+    this.bump(this.stock);
   }
 
   private togglePause() {
@@ -236,12 +273,15 @@ export class GameScene extends Phaser.Scene {
   private openOverlay(name: string, items: Phaser.GameObjects.GameObject[]) {
     this.overlay = this.add.container(this.scale.width / 2, this.scale.height / 2, items).setName(name).setDepth(2000);
     this.time.paused = true;
+    this.tweens.pauseAll();
+    this.pressed = undefined;
   }
 
   private closeOverlay() {
     this.overlay?.destroy();
     this.overlay = undefined;
     this.time.paused = false;
+    this.tweens.resumeAll();
     this.acc = 0;
   }
 
@@ -299,36 +339,48 @@ export class GameScene extends Phaser.Scene {
   private handle(events: GameEvent[]) {
     for (const ev of events) {
       if (ev.type === 'catch') this.onCatch(ev.enemy.id, ev.points, ev.combo, ev.by);
-      if (ev.type === 'trapPlaced') this.time.delayedCall(0, () => this.popTrap(ev.trap.id)); // after syncWorld shows it
-      if (ev.type === 'trapPlaced') sfx(this, 'grito', { volume: 0.2, rate: 1.8 });
-      if (ev.type === 'dive') sfx(this, 'grito', { volume: 0.15, rate: 2.2 });
+      if (ev.type === 'trapPlaced') sfx(this, 'trap', { volume: 0.4, delay: TRAP_DOWN / 1000 });
+      if (ev.type === 'dive') {
+        sfx(this, 'dive', { volume: 0.4 });
+        for (let i = 0; i < 3; i++) this.dust(px(this.s.guard.x), px(this.s.guard.y) + CELL * 0.35);
+      }
+      if (ev.type === 'landed') sfx(this, 'land', { volume: 0.5 });
       if (ev.type === 'landed') for (let i = 0; i < 6; i++) this.dust(this.guard.sprite.x + (i - 3) * 8, this.guard.sprite.y);
+      if (ev.type === 'windup') sfx(this, 'windup', { volume: 0.3 });
       if (ev.type === 'windup') this.floatText(px(ev.enemy.x), px(ev.enemy.y) - 50, '!', COLORS.danger);
-      if (ev.type === 'guardHit' || ev.type === 'runOver') this.heartLost();
+      if (ev.type === 'guardHit' || ev.type === 'runOver' || ev.type === 'lifeLost') this.heartLost();
+      if (ev.type === 'guardHit' || ev.type === 'runOver') {
+        this.freeze = HIT_STOP;
+        this.impact(px(this.s.guard.x), px(this.s.guard.y), 0xf25c54);
+      }
       if (ev.type === 'guardHit') {
         this.cameras.main.shake(200, 0.012);
-        sfx(this, 'grito', { volume: 0.5, rate: 0.7 });
+        sfx(this, 'hit', { volume: 0.6 });
       }
+      if (ev.type === 'powerUpTaken') this.onPowerUp(ev.kind);
       if (ev.type === 'powerUpTaken') this.floatText(this.guard.sprite.x, this.guard.sprite.y - 60, ev.kind === 'mate' ? '+15 s' : 'TRAMPA DE VUELTA', COLORS.accent);
       if (ev.type === 'levelUp') this.onLevelUp();
       if (ev.type === 'zoneCleared') this.onCleared(ev.side);
       if (ev.type === 'vehicleWarn') {
+        sfx(this, 'alarm', { volume: 0.25 });
         const v = ev.vehicle, edge = (size: number) => (v.dir > 0 ? 110 : size - 110);
         const [x, y] = v.vertical ? [px(v.x), edge(this.scale.height)] : [edge(this.scale.width), px(v.y) - 20];
         this.floatText(x, y, { train: '¡TREN!', bus: '¡TORNABÚS!', march: '¡MARCHA!' }[v.kind], COLORS.danger);
       }
       if (ev.type === 'runOver') {
         this.cameras.main.shake(250, 0.015);
-        sfx(this, 'grito', { volume: 0.5, rate: 0.6 });
+        sfx(this, 'hit', { volume: 0.7, rate: 0.7 });
         this.floatText(this.guard.sprite.x, this.guard.sprite.y - 70, '¡PIIIII!', COLORS.danger);
       }
       if (ev.type === 'lifeLost') {
+        sfx(this, 'hit', { volume: 0.5 });
         this.cameras.main.shake(300, 0.01);
         this.banner('¡SE ACABÓ EL TIEMPO!', COLORS.danger);
       }
       if (ev.type === 'gameOver') this.onGameOver();
     }
     if (events.length && !events.some((e) => e.type === 'levelUp')) this.syncWorld();
+    for (const ev of events) if (ev.type === 'trapPlaced') this.popTrap(ev.trap.id); // once syncWorld shows it
     this.updateHud();
   }
 
@@ -341,7 +393,11 @@ export class GameScene extends Phaser.Scene {
     if (!a) return;
     this.actors.delete(id);
     a.shadow.destroy();
-    sfx(this, 'grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15 });
+    sfx(this, by === 'trap' ? 'snap' : 'tackle', { volume: 0.6 });
+    sfx(this, 'grito', { volume: 0.6, rate: 1 + (combo - 1) * 0.15, seek: SQUEAL_AT });
+    this.freeze = HIT_STOP;
+    this.flying += points;
+    this.impact(a.sprite.x, a.sprite.y, 0xffe066);
     const s = a.sprite, x = s.x, y = s.y, caught: Phaser.GameObjects.GameObject[] = [s];
     this.floatText(x, y - 60, combo > 1 ? `+${points} x${combo}` : `+${points}`, combo > 1 ? COLORS.danger : COLORS.accent);
     if (by === 'trap') {
@@ -349,42 +405,76 @@ export class GameScene extends Phaser.Scene {
       const jaws = fit(this.add.image(x, y, 'trampa-cerrada'), CELL * 0.9, CELL * 0.9).setOrigin(0.5, 0.6).setDepth(s.depth + 1);
       caught.push(jaws);
       this.tweens.add({ targets: jaws, scaleX: { from: jaws.scaleX * 1.3, to: jaws.scaleX }, scaleY: { from: jaws.scaleY * 0.6, to: jaws.scaleY }, duration: 160, ease: 'Back.easeOut', onComplete: () => this.dust(x, y) });
-      this.tweens.add({ targets: s, scaleY: s.scaleY * 0.8, duration: 110, yoyo: true, delay: 220 });
-      this.tweens.add({ targets: caught, angle: { from: -7, to: 7 }, duration: 70, yoyo: true, repeat: 4, delay: 300 });
+      this.tweens.add({ targets: s, scaleY: s.scaleY * 0.8, duration: 80, yoyo: true, delay: 100 });
+      this.tweens.add({ targets: caught, angle: { from: -7, to: 7 }, duration: 60, yoyo: true, repeat: 1, delay: 200 });
     } else {
       for (let i = 0; i < 8; i++) { // the scuffle: a puff of dust balls and spinning stars
         const ang = (i / 8) * Math.PI * 2;
         const puff = this.add.circle(x + Math.cos(ang) * 18, y - 20 + Math.sin(ang) * 12, 14, 0xe8dcc0).setStrokeStyle(3, 0x000000).setDepth(s.depth + 1);
-        this.tweens.add({ targets: puff, x: puff.x + Math.cos(ang) * 30, y: puff.y + Math.sin(ang) * 20, scale: 0.2, alpha: 0, duration: 450, ease: 'Quad.easeOut', onComplete: () => puff.destroy() });
+        this.tweens.add({ targets: puff, x: puff.x + Math.cos(ang) * 30, y: puff.y + Math.sin(ang) * 20, scale: 0.2, alpha: 0, duration: 300, ease: 'Quad.easeOut', onComplete: () => puff.destroy() });
       }
       for (let i = 0; i < 3; i++) {
-        const star = this.add.star(x, y - 70, 5, 5, 11, 0xffe066).setStrokeStyle(2, 0x000000).setDepth(1500);
-        this.tweens.add({ targets: star, x: x + Math.cos((i / 3) * Math.PI * 2) * 26, angle: 360, duration: 500, repeat: 1, onComplete: () => star.destroy() });
+        const star = this.add.star(x, y - 40, 5, 5, 11, 0xffe066).setStrokeStyle(2, 0x000000).setDepth(1500), ang = -Math.PI / 2 + (i - 1) * 0.8;
+        this.tweens.add({ targets: star, x: x + Math.cos(ang) * 60, y: y - 40 + Math.sin(ang) * 60, angle: 360, scale: 0.3, duration: 380, ease: 'Quad.easeOut', onComplete: () => star.destroy() });
       }
-      this.tweens.add({ targets: s, y: y - 30, scaleY: s.scaleY * 1.15, duration: 180, yoyo: true, ease: 'Quad.easeOut' });
+      this.tweens.add({ targets: s, y: y - 30, scaleY: s.scaleY * 1.15, duration: 110, yoyo: true, ease: 'Quad.easeOut' });
     }
     // Then off to the score, in an arc, shrinking; the score bumps when it lands.
-    const to = this.hud.score, wait = by === 'trap' ? 700 : 420;
-    this.tweens.add({ targets: caught, x: to.x + 40, duration: 520, delay: wait, ease: 'Sine.easeIn' });
+    const to = this.hud.score, wait = by === 'trap' ? 460 : 260;
+    this.tweens.add({ targets: caught, x: to.x + 40, duration: 380, delay: wait, ease: 'Sine.easeIn' });
     this.tweens.add({
-      targets: caught, y: to.y, scaleX: '*=0.15', scaleY: '*=0.15', alpha: 0.6, duration: 520, delay: wait, ease: 'Back.easeIn',
+      targets: caught, y: to.y, scaleX: '*=0.15', scaleY: '*=0.15', alpha: 0.6, duration: 380, delay: wait, ease: 'Cubic.easeIn',
       onComplete: () => {
         caught.forEach((o) => o.destroy());
-        this.tweens.add({ targets: to, scale: { from: 1.35, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+        this.flying -= points;
+        this.updateHud();
+        sfx(this, 'score', { volume: 0.25 });
+        this.bump([to]);
       },
     });
   }
 
-  /** A trap just put down springs open: it pops up from the grass with a bounce. */
+  /** A HUD element jumps, to point at what just changed. */
+  private bump(targets: (Phaser.GameObjects.Text | Phaser.GameObjects.Image)[]) {
+    for (const t of targets) {
+      const base = (t.getData('base') as number | undefined) ?? t.scale; // a second bump mid-jump goes back to the real size
+      t.setData('base', base);
+      this.tweens.killTweensOf(t);
+      this.tweens.add({ targets: t, scale: { from: base * 1.35, to: base }, duration: 220, ease: 'Back.easeOut' });
+    }
+  }
+
+  /** A ring that opens where the blow landed. */
+  private impact(x: number, y: number, color: number) {
+    const ring = this.add.circle(x, y - 40, 34).setStrokeStyle(7, color).setDepth(1500).setScale(0.4);
+    this.tweens.add({ targets: ring, scale: 1.5, alpha: 0, duration: 220, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+  }
+
+  /** Taken: it jumps and fades instead of just vanishing, and the HUD shows what it gave. */
+  private onPowerUp(kind: 'mate' | 'credencial') {
+    sfx(this, 'pick', { volume: 0.35 });
+    const p = this.powerUpSprite;
+    this.powerUpSprite = undefined;
+    if (p) {
+      this.tweens.killTweensOf(p);
+      this.tweens.add({ targets: p.setAlpha(1), y: p.y - 50, scale: p.scale * 1.5, alpha: 0, duration: 280, ease: 'Quad.easeOut', onComplete: () => p.destroy() });
+    }
+    this.bump(kind === 'mate' ? [this.hud.clock] : this.stock);
+  }
+
+  /** A trap just put down springs open: it pops up from the grass with a bounce, when his hands reach the floor. */
   private popTrap(i: number) {
     const sp = this.trapSprites[i];
     if (!sp?.visible) return;
     const base = (CELL * 0.8) / Math.max(sp.width, sp.height);
-    this.tweens.add({ targets: sp, scale: { from: 0.1, to: base }, angle: { from: -25, to: 0 }, duration: 380, ease: 'Back.easeOut' });
+    this.tweens.killTweensOf(sp);
+    sp.setScale(0.1).setAngle(-25);
+    this.tweens.add({ targets: sp, scale: base, angle: 0, delay: TRAP_DOWN, duration: 260, ease: 'Back.easeOut' });
   }
 
   /** Everyone caught: the exit opens; an arrow on that edge shows the way to the next zone. */
   private onCleared(side: Side) {
+    sfx(this, 'clear', { volume: 0.3 });
     this.banner('¡ZONA LIMPIA!', COLORS.accent);
     const spot = doorSpot(this.s, side);
     if (spot) {
@@ -777,7 +867,7 @@ export class GameScene extends Phaser.Scene {
     this.stock.forEach((t, i) => t.setVisible(i < this.s.traps.length).setAlpha(i < left ? 1 : 0.25));
     const clock = Math.ceil(this.s.clock);
     this.hud.clock.setText(`${clock}`).setColor(clock <= 15 ? COLORS.danger : COLORS.fg);
-    this.hud.score.setText(`${this.s.score} PTS`);
+    this.hud.score.setText(`${this.s.score - this.flying} PTS`);
     const comboLive = this.s.combo > 1 && this.s.time - this.s.lastCatchAt <= COMBO_WINDOW;
     this.hud.combo.setText(comboLive ? `COMBO x${this.s.combo}` : '');
     this.hud.level.setText(`${freeRoam ? 'LIBRE   ' : infiniteLives ? 'INMORTAL   ' : this.daily !== undefined ? 'DESAFÍO   ' : ''}NIVEL ${this.s.level}`);
@@ -793,11 +883,14 @@ export class GameScene extends Phaser.Scene {
 
   private floatText(x: number, y: number, msg: string, color: string) {
     const t = this.add.text(x, y, msg, textStyle(20, color)).setOrigin(0.5).setDepth(1500);
-    this.tweens.add({ targets: t, y: y - 60, alpha: 0, duration: 900, onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, scale: { from: 0.5, to: 1 }, duration: 140, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, y: y - 60, duration: 800, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 450, duration: 350, onComplete: () => t.destroy() });
   }
 
   private banner(msg: string, color = COLORS.fg) {
     const t = this.add.text(this.scale.width / 2, this.scale.height / 2, msg, textStyle(44, color)).setOrigin(0.5).setDepth(1600);
-    this.tweens.add({ targets: t, scale: { from: 0.5, to: 1 }, alpha: { from: 1, to: 0 }, duration: 1400, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, scale: { from: 0.5, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 1000, duration: 400, onComplete: () => t.destroy() });
   }
 }
