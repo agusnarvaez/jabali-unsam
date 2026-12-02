@@ -15,6 +15,7 @@ import {
   wholeArt,
 } from './ui';
 import { iconTexture, schoolIcon, type Icon } from './icons';
+import { loadCampus } from './zoneArt';
 
 const STORY = 'Junio de 2018. Un jabalí se metió en el\nCampus Miguelete. Sos de seguridad:\nencerralo sin lastimarlo.';
 // Keys drawn as keycaps (CÓMO JUGAR): labels, then what they do. 'o' is a plain "or" between two sets.
@@ -57,6 +58,7 @@ export class MenuScene extends Phaser.Scene {
   constructor() { super('menu'); }
 
   create() {
+    void loadCampus(this.textures);
     const { width } = this.scale;
     const { band } = wholeArt(this, 'menu'); // the title sits in the band on top
     this.add.rectangle(width / 2, band, width, 3, 0xe8a33d, 0.8);
