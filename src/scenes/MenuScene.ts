@@ -3,6 +3,7 @@ import { firebaseEnabled } from '../firebase/app';
 import { onPlayer, type Player } from '../firebase/player';
 import { recentScores, saveGuestScore } from '../firebase/scores';
 import { cupPitch, type CupPitch } from '../logic/cup';
+import { argentinaDay } from '../logic/daily';
 import { bySchool } from '../logic/rankingStats';
 import { openAccount } from '../ui/accountDialog';
 import { openAuth } from '../ui/authDialog';
@@ -66,7 +67,8 @@ export class MenuScene extends Phaser.Scene {
     this.box = this.add.rectangle(width / 2, 0, 0, 0, 0x000000, 0.55).setStrokeStyle(3, 0xe8a33d, 0.6);
 
     this.mainItems = [
-      { icon: () => 'play', label: () => 'JUGAR', action: () => this.scene.start('game') },
+      { icon: () => 'play', label: () => 'JUGAR', action: () => this.scene.start('game', {}) },
+      ...(firebaseEnabled ? [{ icon: (): Icon => 'calendar', label: () => 'DESAFÍO DEL DÍA', action: () => this.scene.start('game', { daily: argentinaDay() }) }] : []),
       { icon: () => 'help', label: () => 'CÓMO JUGAR', action: () => this.toggleHelp() },
       ...(firebaseEnabled ? [{ icon: (): Icon => 'trophy', label: () => 'RANKING', action: () => this.scene.start('leaderboard', { tab: 'jugadores' }) }] : []),
       {

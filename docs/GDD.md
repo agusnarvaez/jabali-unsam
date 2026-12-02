@@ -89,7 +89,7 @@ Prioridad de arriba hacia abajo.
      el cambio de zona: va después del PR de animación.
    - Choripán: carnada que atrae a los enemigos.
    - Jefe: "El Jabalí de Miguelete", con patrones de carga y varias vidas.
-4. **Social**: ranking semanal, desafío diario con la misma semilla para todos (el RNG con semilla ya está), etiqueta de
+4. **Social**: ranking semanal, desafío diario con la misma semilla para todos (hecho), etiqueta de
    carrera o escuela en el perfil (hecho: escuela con perfil UNSAM verificado), compartir el puntaje como imagen.
 5. **Anti-trampa fuerte**: Firebase App Check y validar la partida en una Cloud Function (requiere plan Blaze).
 6. **Celular**: tablero vertical para jugar en portrait sin achicar, vibración al atrapar, PWA instalable offline.

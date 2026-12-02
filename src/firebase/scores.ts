@@ -3,6 +3,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './app';
 import type { Player } from './player';
+import { argentinaDay } from '../logic/daily';
 import { forgetGuestScore, readGuestScore } from '../logic/guestScore';
 import { rankingTags, type School } from '../logic/unsam';
 
@@ -18,6 +19,26 @@ export async function submitScore(p: Player, score: number, level: number) {
   await setDoc(ref, { nickname: p.nickname, best: score, level, updatedAt: serverTimestamp(), ...tags });
   forgetRecentScores();
   return { best: score, record: true };
+}
+
+/** A day's ranking of the daily challenge: daily/{day}/scores/{uid}, each player's best run of that day. */
+const daily = (day: number) => collection(db!, 'daily', String(day), 'scores');
+
+/** Like submitScore, for a run of the daily challenge. Null if its day is over: yesterday's ranking is closed. */
+export async function submitDaily(p: Player, day: number, score: number, level: number) {
+  if (day !== argentinaDay()) return null;
+  const ref = doc(daily(day), p.uid);
+  const prev = await getDoc(ref);
+  const best = prev.exists() ? (prev.data().best as number) : -1;
+  if (score <= best) return { best, record: false };
+  await setDoc(ref, { nickname: p.nickname, best: score, level, updatedAt: serverTimestamp() });
+  return { best: score, record: true };
+}
+
+/** Today's ranking of the daily challenge, best first. */
+export async function dailyScores(): Promise<ScoreRow[]> {
+  const snap = await getDocsFromServer(query(daily(argentinaDay()), orderBy('best', 'desc')));
+  return snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<ScoreRow, 'uid'>) }));
 }
 
 let uploading: Promise<{ score: number; best: number; record: boolean } | null> | null = null;
@@ -65,8 +86,8 @@ export function recentScores() {
   return recent.rows;
 }
 
-/** stats/{day}: the day in Argentina (UTC-3) as days since 1970, same as isToday in firestore.rules. */
-export const statsDay = (ms = Date.now()) => String(Math.floor((ms - 3 * 3600_000) / 86_400_000));
+/** The id of today's stats/{day} and daily/{day}. */
+export const statsDay = () => String(argentinaDay());
 
 /** The counters of stats/{day} (see firestore.rules): games played, and the save-your-score invitation's funnel. */
 export type Stat = 'guest' | 'member' | 'invite' | 'inviteTap' | 'inviteSaved';
@@ -76,7 +97,8 @@ export function countStat(stat: Stat) {
   setDoc(doc(db!, 'stats', statsDay()), { [stat]: increment(1) }, { merge: true }).catch(() => {});
 }
 
-/** The place a score would take in the ranking (1 = first). One aggregation query: one read per 1000 scores. */
-export async function rankFor(score: number) {
-  return (await getCountFromServer(query(collection(db!, 'scores'), where('best', '>', score)))).data().count + 1;
+/** The place a score would take in the ranking, or in a day's challenge (1 = first). One read per 1000 scores. */
+export async function rankFor(score: number, day?: number) {
+  const scores = day === undefined ? collection(db!, 'scores') : daily(day);
+  return (await getCountFromServer(query(scores, where('best', '>', score)))).data().count + 1;
 }

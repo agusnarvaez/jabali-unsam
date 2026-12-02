@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { getPlayer } from '../firebase/player';
-import { allScores, type ScoreRow } from '../firebase/scores';
+import { allScores, dailyScores, type ScoreRow } from '../firebase/scores';
 import { byCareer, bySchool, type GroupStats } from '../logic/rankingStats';
 import { SCHOOLS, careerLabel, type School } from '../logic/unsam';
 import { iconTexture, schoolIcon, type Icon } from './icons';
@@ -9,21 +9,24 @@ import { COLORS, hechoKey, loadHecho, textButton, textStyle, wholeArt } from './
 const TOP = 10;
 const TABS = [
   { key: 'jugadores', label: 'JUGADORES', icon: 'trophy' },
+  { key: 'hoy', label: 'HOY', icon: 'calendar' },
   { key: 'escuelas', label: 'ESCUELAS', icon: 'EPyG' },
   { key: 'carreras', label: 'CARRERAS', icon: 'EH' },
 ] as const satisfies readonly { key: string; label: string; icon: Icon }[];
 type Tab = (typeof TABS)[number]['key'];
 
+const TAB_X = [-345, -115, 85, 335]; // from the centre
 const LEFT = 120, RIGHT = 1005, TOP_Y = 215; // the table inside the box (82..1042 wide, 130..820 high)
 const ACCENT = 0xe8a33d;
 
 /**
- * RANKING in three tabs (arrows or a click change them): the players' best runs, the copa de escuelas (sum, average,
+ * RANKING in four tabs (arrows or a click change them): the players' best runs, today's daily challenge, the copa de escuelas (sum, average,
  * players and champion of each school) and the careers that add up the most points. Schools and careers come from
  * the UNSAM profile (tag and career in scores).
  */
 export class LeaderboardScene extends Phaser.Scene {
   private rows: ScoreRow[] = [];
+  private today: ScoreRow[] = []; // the daily challenge
   private tab: Tab = 'jugadores';
   private view?: Phaser.GameObjects.Container;
   private underline?: Phaser.GameObjects.Rectangle;
@@ -42,7 +45,7 @@ export class LeaderboardScene extends Phaser.Scene {
     this.add.rectangle(width / 2, 475, 960, 690, 0x000000, 0.6).setStrokeStyle(3, ACCENT, 0.6);
     this.add.text(width / 2, 55, 'RANKING', textStyle(44, COLORS.accent)).setOrigin(0.5);
     this.add.text(width / 2, 100, 'En honor al tacle del 14/6/2018 en el Campus Miguelete', textStyle(14)).setOrigin(0.5);
-    TABS.forEach((t, i) => this.tabButtons.push(textButton(this, width / 2 + (i - 1) * 300, 165, t.label, () => this.show(t.key), 20, t.icon)));
+    TABS.forEach((t, i) => this.tabButtons.push(textButton(this, width / 2 + TAB_X[i], 165, t.label, () => this.show(t.key), 18, t.icon)));
     this.underline = this.add.rectangle(0, 188, 0, 5, ACCENT);
     const back = () => this.scene.start('menu');
     textButton(this, width / 2, height - 60, 'VOLVER', back, 24, 'back');
@@ -56,7 +59,9 @@ export class LeaderboardScene extends Phaser.Scene {
     const loading = this.add.text(width / 2, height / 2, 'Cargando...', textStyle(20)).setOrigin(0.5);
     try {
       // ponytail: reads every score per visit; an aggregated doc (or a Cloud Function) if the players reach thousands
-      this.rows = (await allScores()).sort((a, b) => b.best - a.best);
+      const [rows, today] = await Promise.all([allScores(), dailyScores()]);
+      this.rows = rows.sort((a, b) => b.best - a.best);
+      this.today = today;
       if (!this.scene.isActive()) return;
       loading.destroy();
       this.show(this.tab);
@@ -73,8 +78,9 @@ export class LeaderboardScene extends Phaser.Scene {
     this.underline!.setPosition((left + b.x + b.width / 2) / 2, 188).setSize(b.x + b.width / 2 - left, 5).setOrigin(0.5);
     this.view?.destroy();
     this.view = this.add.container(0, 0);
+    if (tab === 'hoy') return this.challenge();
     if (!this.rows.length) return void this.view.add(this.center('¡Todavía nadie! Sé el primero'));
-    if (tab === 'jugadores') this.players();
+    if (tab === 'jugadores') this.players(this.rows);
     else if (tab === 'escuelas') this.schools();
     else this.careers();
   }
@@ -84,14 +90,20 @@ export class LeaderboardScene extends Phaser.Scene {
   }
 
   /** The players' best runs: the top ten and, if lower, your own place. Under each name, school and career. */
-  private players() {
+  private players(rows: ScoreRow[]) {
     const me = getPlayer()?.uid;
-    const mine = this.rows.findIndex((r) => r.uid === me);
-    this.rows.slice(0, TOP).forEach((r, i) => this.playerRow(TOP_Y + i * 52, i + 1, r, r.uid === me));
+    const mine = rows.findIndex((r) => r.uid === me);
+    rows.slice(0, TOP).forEach((r, i) => this.playerRow(TOP_Y + i * 52, i + 1, r, r.uid === me));
     if (mine >= TOP) {
       this.view!.add(this.add.text(this.scale.width / 2, TOP_Y + TOP * 52 - 6, '···', textStyle(20)).setOrigin(0.5));
-      this.playerRow(TOP_Y + (TOP + 1) * 52 - 20, mine + 1, this.rows[mine], true);
+      this.playerRow(TOP_Y + (TOP + 1) * 52 - 20, mine + 1, rows[mine], true);
     }
+  }
+
+  private challenge() {
+    if (this.today.length) this.players(this.today);
+    else this.view!.add(this.center('Nadie jugó todavía el desafío de hoy.\n¡Sé el primero!'));
+    if (this.today.length <= TOP) this.footnote('Desafío del día: el mismo campus para todos. Cambia a la medianoche.');
   }
 
   private playerRow(y: number, rank: number, r: ScoreRow, mine: boolean) {
