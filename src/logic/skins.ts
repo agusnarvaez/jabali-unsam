@@ -3,7 +3,7 @@ import type { Cloth } from './uniform';
 
 /** What a player has done so far. `days`: how many different days they saved a run of the daily challenge. */
 export interface Feats { best: number; level: number; days: number }
-export interface Skin { name: string; how: string; cloth: Cloth; won: (f: Feats) => boolean }
+export interface Skin { name: string; how: string; cloth: Cloth; banana?: boolean; won: (f: Feats) => boolean }
 
 /** Blotches: smooth noise made of a few waves, always the same. */
 const blotch = (x: number, y: number) => Math.sin(x / 13 + Math.sin(y / 9) * 1.7) + Math.sin(y / 11 + Math.sin(x / 15) * 2.1);
@@ -56,6 +56,14 @@ export const SKINS: Record<string, Skin> = {
   mural: {
     name: 'Mural', how: 'Guardá puntajes en 5 desafíos distintos', won: (f) => f.days >= 5,
     cloth: (x, y) => ({ hue: Math.round((blotch(x, y) + 2) * 2) * 47, sat: 0.8, light: 1.4 }),
+  },
+  // Just graduated: the banana instead of the cap (scenes/banana.ts), flour and egg all over.
+  recibido: {
+    name: 'Recibido', how: 'Hacé 2000 puntos', won: (f) => f.best >= 2000, banana: true,
+    cloth: (x, y) => {
+      const b = blotch(x * 1.2, y * 1.2);
+      return b > 0.4 ? { hue: 45, sat: 0.08, light: 3.2 } : b < -1.1 ? { hue: 46, sat: 0.95, light: 2 } : { hue: 222, sat: 0.35, light: 0.9 };
+    },
   },
 };
 

@@ -4,7 +4,8 @@ import { getPlayer, logout } from '../firebase/player';
 import { ROLES, SCHOOLS, careersOf, isUnsamEmail, type Profile, type School, type UnsamRole } from '../logic/unsam';
 import { awardForBest, getWardrobe, wearSkin, type Wardrobe } from '../firebase/skins';
 import { SKINS } from '../logic/skins';
-import { dyeFor, type Cloth } from '../logic/uniform';
+import { bananaFor, dyeFor, type Cloth } from '../logic/uniform';
+import { wearBanana } from '../scenes/banana';
 import { iconMask } from '../scenes/icons';
 import { paintDyed } from '../scenes/uniform';
 import { busy } from './busy';
@@ -40,16 +41,23 @@ async function showUniform(school: School | undefined, text: string, skin?: stri
   const turn = ++shown; // the images load once; only the last choice gets drawn
   try { await Promise.all([torso.decode(), head.decode()]); } catch { return; } // offline before they were ever loaded
   if (turn !== shown) return;
-  drawGuard(uniform, dyeFor({ school, skin }));
+  drawGuard(uniform, dyeFor({ school, skin }), bananaFor({ skin }));
 }
 /** The guard, as big as the canvas (96 x 136 scaled). */
-function drawGuard(canvas: CanvasRenderingContext2D, cloth: Cloth | undefined) {
+function drawGuard(canvas: CanvasRenderingContext2D, cloth: Cloth | undefined, banana = false) {
+  const down = banana ? 24 : 0; // room for it above the head
   const k = canvas.canvas.width / 96;
   paintDyed(canvas, cloth, (ctx) => {
     const draw = (img: HTMLImageElement, w: number, y: number) => ctx.drawImage(img, ((96 - w) / 2) * k, y * k, w * k, ((w * img.height) / img.width) * k);
-    draw(torso, 62, 58);
-    draw(head, 66, 4);
+    draw(torso, 62, 58 + down);
+    draw(head, 66, 4 + down);
   });
+  if (!banana) return;
+  // ponytail: erasing the cap assumes nothing is behind it; true for head over torso.
+  canvas.save();
+  canvas.setTransform((66 / head.width) * k, 0, 0, (66 / head.width) * k, 15 * k, (4 + down) * k);
+  wearBanana(canvas, 'guardia-frente-1');
+  canvas.restore();
 }
 
 /** The uniforms: their own (school or account) first, then the ones to win. */
@@ -64,7 +72,7 @@ async function showSkins(w: Wardrobe) {
     b.style.setProperty('--icon', iconMask(has ? 'user' : 'key'));
     b.setAttribute('aria-pressed', String(has && w.chosen === id));
     const canvas = Object.assign(document.createElement('canvas'), { width: 48, height: 68 });
-    if (torso.complete && torso.naturalWidth) drawGuard(canvas.getContext('2d', { willReadFrequently: true })!, skin.cloth);
+    if (torso.complete && torso.naturalWidth) drawGuard(canvas.getContext('2d', { willReadFrequently: true })!, skin.cloth, 'banana' in skin && skin.banana);
     b.append(canvas, has ? skin.name : skin.how);
     b.onclick = has ? (e) => run(async () => { await wearSkin(getPlayer()!, id); say('Listo: en la próxima partida jugás con ese uniforme.'); }, e.currentTarget)
       : () => say(`${skin.name}: ${skin.how.toLowerCase()}.`);

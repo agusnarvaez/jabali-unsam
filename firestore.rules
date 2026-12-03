@@ -106,7 +106,7 @@ service cloud.firestore {
 
     // skins/{player} -> { won, days, chosen }: uniforms won by playing (src/logic/skins.ts). Only the player sees them, so the
     // game decides who won what; the rules keep the document to what the game writes.
-    function skinIds() { return ['cuadros', 'noche', 'rayas', 'oro', 'camuflado', 'fuego', 'deportes', 'titular', 'suplente', 'arquero', 'mural']; }
+    function skinIds() { return ['cuadros', 'noche', 'rayas', 'oro', 'camuflado', 'fuego', 'deportes', 'titular', 'suplente', 'arquero', 'mural', 'recibido']; }
     match /skins/{uid} {
       allow read: if isOwner(uid);
       allow delete: if isOwner(uid) || isStaff();
