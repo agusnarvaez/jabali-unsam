@@ -30,6 +30,9 @@ export const MEMBER_DYE: Dye = { hue: 250, sat: 0.12, light: 0.5 }; // black: si
 export const dyeFor = (player: { school?: School; skin?: string } | null | undefined): Cloth | undefined =>
   player ? (player.skin && SKINS[player.skin]?.cloth) || ((player.school && SCHOOL_DYES[player.school]) ?? MEMBER_DYE) : undefined;
 
+/** Whether they wear the banana instead of the cap. */
+export const bananaFor = (player: { skin?: string } | null | undefined) => !!player?.skin && !!SKINS[player.skin]?.banana;
+
 /** Recolours the cloth in RGBA pixels, in place. The uniform is the only bluish thing drawn: skin, hair and boots stay. */
 export function dyePixels(px: Uint8ClampedArray | Uint8Array, cloth: Cloth, width: number) {
   for (let i = 0; i < px.length; i += 4) {
