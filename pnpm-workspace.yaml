@@ -3,3 +3,10 @@
 allowBuilds:
   '@firebase/util': false
   protobufjs: false
+
+# Security fixes in transitive dependencies (Dependabot) that their parents still pin below the patched version.
+# Remove each one once firebase (websocket-driver) or eslint (cross-spawn, minimatch) brings it on its own.
+overrides:
+  websocket-driver@<0.8.3: ^0.8.3
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
+  minimatch@>=11.0.6 <11.0.10: ^11.0.10
