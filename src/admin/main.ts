@@ -147,7 +147,7 @@ async function ranking(): Promise<Child[]> {
 async function activity(): Promise<Child[]> {
   const today = Number(statsDay()), from = String(today - 29);
   const snap = await getDocs(query(collection(db!, 'stats'), where(documentId(), '>=', from)));
-  type Day = { guest?: number; member?: number; invite?: number; inviteTap?: number; inviteSaved?: number };
+  type Day = { guest?: number; member?: number; invite?: number; inviteTap?: number; inviteSaved?: number; share?: number; challenged?: number };
   const byDay = new Map(snap.docs.map((d) => [Number(d.id), d.data() as Day]));
   const max = Math.max(1, ...[...byDay.values()].map((d) => (d.guest ?? 0) + (d.member ?? 0)));
   const bar = (n: number, cls: string) => {
@@ -157,13 +157,14 @@ async function activity(): Promise<Child[]> {
   };
   const rows: Child[][] = [];
   for (let d = today; d > today - 30; d--) {
-    const { guest = 0, member = 0, invite = 0, inviteTap = 0, inviteSaved = 0 } = byDay.get(d) ?? {};
+    const { guest = 0, member = 0, invite = 0, inviteTap = 0, inviteSaved = 0, share = 0, challenged = 0 } = byDay.get(d) ?? {};
     const day = new Date(d * 86_400_000 + 12 * 3600_000).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric' });
-    rows.push([day, guest, member, guest + member, el('td', {}, bar(guest, 'guest'), bar(member, '')), invite, inviteTap, inviteSaved]);
+    rows.push([day, guest, member, guest + member, el('td', {}, bar(guest, 'guest'), bar(member, '')), invite, inviteTap, inviteSaved, share, challenged]);
   }
   return [el('p', {}, 'Partidas terminadas por día (hora argentina). Barra clara: invitados; naranja: con cuenta. '
-      + 'Invitación: cuántas veces un invitado vio "GUARDAR MI PUNTAJE" al perder, cuántas la tocó y cuántas terminó guardándolo.'),
-    table(['Día', 'Invitados', 'Con cuenta', 'Total', '', 'Invitación', 'Tocada', 'Guardó'], rows)];
+      + 'Invitación: cuántas veces un invitado vio "GUARDAR MI PUNTAJE" al perder, cuántas la tocó y cuántas terminó guardándolo. '
+      + 'Desafíos: links de "DESAFIAR A UN AMIGO" mandados; Llegaron: visitas que entraron por uno.'),
+    table(['Día', 'Invitados', 'Con cuenta', 'Total', '', 'Invitación', 'Tocada', 'Guardó', 'Desafíos', 'Llegaron'], rows)];
 }
 
 async function community(): Promise<Child[]> {
