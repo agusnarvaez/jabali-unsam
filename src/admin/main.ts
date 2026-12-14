@@ -166,21 +166,6 @@ async function activity(): Promise<Child[]> {
     table(['Día', 'Invitados', 'Con cuenta', 'Total', '', 'Invitación', 'Tocada', 'Guardó'], rows)];
 }
 
-async function contributors(): Promise<Child[]> {
-  const snap = await getDocs(query(collection(db!, 'contributors'), orderBy('createdAt', 'desc')));
-  const users = snap.docs.map((d) => d.data().github as string);
-  return [
-    el('p', {}, 'Invitar al repo sigue en la terminal, con gh logueado como dueño. Sin usuarios, el script lista sólo los '
-      + 'pedidos que todavía no están invitados; con usuarios, los invita.'),
-    el('code', {}, 'node scripts/contributors.mjs'),
-    el('code', {}, `node scripts/contributors.mjs ${users.join(' ')}`),
-    table(['GitHub', 'Pedido'], snap.docs.map((d) => [
-      el('a', { href: `https://github.com/${d.data().github}`, target: '_blank', rel: 'noopener' }, `@${d.data().github}`),
-      date(d.data().createdAt),
-    ])),
-  ];
-}
-
 async function community(): Promise<Child[]> {
   const profiles = (await getDocs(collection(db!, 'profiles'))).docs.map((d) => d.data() as Profile);
   const tally = <K extends string>(key: (p: Profile) => K, names: Record<K, string>) => {
@@ -214,13 +199,12 @@ async function mods(): Promise<Child[]> {
   ]))];
 }
 
-// Mods see the first three; contributors (GitHub usernames) and mods are for the admin only.
+// Mods see the first four; naming mods is for the admin only.
 const TABS: Record<string, { label: string; icon: Icon; adminOnly?: boolean; load: () => Promise<Child[]> }> = {
   jugadores: { label: 'Jugadores', icon: 'user', load: players },
   ranking: { label: 'Ranking', icon: 'trophy', load: ranking },
   actividad: { label: 'Actividad', icon: 'play', load: activity },
   comunidad: { label: 'Comunidad', icon: 'help', load: community },
-  contribuir: { label: 'Contribuir', icon: 'code', adminOnly: true, load: contributors },
   mods: { label: 'Mods', icon: 'key', adminOnly: true, load: mods },
 };
 type Tab = keyof typeof TABS;

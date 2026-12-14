@@ -1,0 +1,41 @@
+name: Proponer una idea
+description: Un enemigo, una zona del campus, un uniforme, un dibujo o un sonido. No hace falta programar.
+title: "Propuesta: "
+labels: [propuesta]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ¡Gracias por sumar! Contanos la idea como te salga: si la sumamos al juego, va con tu nombre.
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: ¿Qué querés sumar?
+      options:
+        - Un enemigo o animal
+        - Una zona del campus
+        - Un uniforme
+        - Un objeto o power-up
+        - Arte (dibujo, sprite, fondo)
+        - Sonido o música
+        - Otra cosa
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: La idea
+      description: Qué es, cómo se ve y qué hace en el juego. Si es una zona, qué lugar del Campus Miguelete.
+      placeholder: "Ej: un carpincho que no huye pero te tapa el paso, y si lo tocás perdés 5 segundos."
+    validations:
+      required: true
+  - type: textarea
+    id: imagenes
+    attributes:
+      label: Dibujos o fotos (opcional)
+      description: Arrastrá acá imágenes. Si son tuyas o con licencia libre (CC0), las podemos usar en el juego.
+  - type: input
+    id: credito
+    attributes:
+      label: ¿Con qué nombre te ponemos en los créditos? (opcional)
+      placeholder: Tu apodo del juego, tu nombre o tu @ de GitHub
