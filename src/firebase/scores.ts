@@ -89,8 +89,11 @@ export function recentScores() {
 /** The id of today's stats/{day} and daily/{day}. */
 export const statsDay = () => String(argentinaDay());
 
-/** The counters of stats/{day} (see firestore.rules): games played, and the save-your-score invitation's funnel. */
-export type Stat = 'guest' | 'member' | 'invite' | 'inviteTap' | 'inviteSaved';
+/**
+ * The counters of stats/{day} (see firestore.rules): games played, the save-your-score invitation's funnel, challenge
+ * links sent (share) and visits that came from one (challenged).
+ */
+export type Stat = 'guest' | 'member' | 'invite' | 'inviteTap' | 'inviteSaved' | 'share' | 'challenged';
 
 /** Adds 1 to a counter for the admin panel (no personal data). Never throws: offline it just isn't counted. */
 export function countStat(stat: Stat) {

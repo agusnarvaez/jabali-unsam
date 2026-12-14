@@ -81,7 +81,7 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 - `src/story.ts`: las zonas del campus en orden (`CAMPUS`): fondo, obstáculos calcados, posición en el minimapa,
   carriles del tren o el Tornabús y el texto de cada una.
 - `src/config.ts`: todos los números del juego (tiempo, puntos, vidas, velocidades, vehículos).
-- `src/ui/`: controles táctiles (DOM), los diálogos de login y de SUMÁ CÓDIGO O ARTE, e `src/ui/install.ts` (INSTALAR APP y
+- `src/ui/`: controles táctiles (DOM), los diálogos de login, MI CUENTA y SUMÁ CÓDIGO O ARTE, e `src/ui/install.ts` (INSTALAR APP y
   el registro del service worker).
 - `public/sw.js`: service worker. Guarda una copia del juego para que abra rápido y sin conexión después de la primera
   visita (sólo en el build publicado; con `pnpm dev` no se registra). La página siempre se pide a la red primero, así
@@ -102,15 +102,13 @@ lo anterior más las reglas de Firestore y las pruebas de navegador en cada PR y
 
 ## Colaborar
 
-Cómo sumarse y cómo se trabaja (ramas desde `dev`, PR a `dev`, checks): [CONTRIBUTING.md](CONTRIBUTING.md).
+Cómo sumarse y cómo se trabaja (fork, ramas desde `dev`, PR a `dev`, checks): [CONTRIBUTING.md](CONTRIBUTING.md).
+El repo es público: nadie pide acceso. El botón SUMÁ CÓDIGO O ARTE lleva a proponer una idea (plantillas de issue en
+`.github/ISSUE_TEMPLATE/`), a los issues `good first issue` y a CONTRIBUTING.md.
 
-Los pedidos del botón SUMÁ CÓDIGO O ARTE quedan en Firestore (`contributors`). Para verlos e invitar al repo (con `gh` y
-`gcloud` logueados como dueño):
-
-```powershell
-node scripts/contributors.mjs
-node scripts/contributors.mjs usuario-de-github
-```
+`main` y `dev` están protegidas con un ruleset de GitHub ("main y dev: sólo por PR"): nadie pushea directo, ni borra ni
+fuerza push, y el PR necesita el check `checks` en verde con la rama al día. Los workflows de PRs de gente de afuera
+esperan aprobación del dueño. En una emergencia el ruleset se desactiva en Settings → Rules.
 
 ## Cuentas vinculadas y perfil UNSAM
 
@@ -148,7 +146,7 @@ compu compartida, el que viene después no se lleve el puntaje de otro.
 ## Roles y estadísticas
 
 Firestore guarda `roles/{uid}` (`admin` o `mod`) y `stats/{día}` (partidas por día de invitados y de logueados, y
-cuántas veces un invitado vio, tocó y aprovechó GUARDAR MI PUNTAJE al perder; sin datos personales). Los mods leen jugadores y estadísticas y borran puntajes o apodos; el admin además lee `contributors` y
+cuántas veces un invitado vio, tocó y aprovechó GUARDAR MI PUNTAJE al perder; sin datos personales). Los mods leen jugadores y estadísticas y borran puntajes o apodos; el admin además
 nombra o saca mods. Todo se controla en `firestore.rules`.
 
 El primer admin se crea a mano una sola vez: en la consola de Firebase, Firestore, colección `roles`, documento con el
@@ -160,7 +158,6 @@ El panel está en `/admin.html` (con `pnpm dev`, http://localhost:5173/admin.htm
 - **Ranking**: el top 50, con las mismas acciones.
 - **Actividad**: partidas por día de los últimos 30 días, y la invitación a guardar el puntaje: vista, tocada y guardada.
 - **Comunidad**: cuántos jugadores tienen perfil UNSAM, por rol y por escuela.
-- **Contribuir** (sólo admin): los pedidos de SUMÁ CÓDIGO O ARTE y el comando para invitarlos.
 - **Mods** (sólo admin): nombrar mods por apodo y sacarlos.
 
 Esconder pestañas es sólo visual: lo que cada rol puede leer o borrar lo deciden las reglas.

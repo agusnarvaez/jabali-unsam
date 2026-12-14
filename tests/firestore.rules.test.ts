@@ -79,26 +79,9 @@ describe('scores', () => {
 });
 
 describe('contributors', () => {
-  const request = (github: string) => ({ github, createdAt: serverTimestamp() });
-
-  it('a player can ask for access, read it back and fix the username', async () => {
-    const db = as('ana');
-    await assertSucceeds(setDoc(doc(db, 'contributors', 'ana'), request('ana-dev')));
-    await assertSucceeds(getDoc(doc(db, 'contributors', 'ana')));
-    await assertSucceeds(setDoc(doc(db, 'contributors', 'ana'), request('AnaDev2')));
-  });
-  it('nobody else reads or writes the request', async () => {
-    await setDoc(doc(as('ana'), 'contributors', 'ana'), request('ana-dev'));
-    await assertFails(getDoc(doc(as('bob'), 'contributors', 'ana')));
-    await assertFails(getDoc(doc(guest(), 'contributors', 'ana')));
-    await assertFails(setDoc(doc(as('bob'), 'contributors', 'ana'), request('bob')));
-    await assertFails(setDoc(doc(guest(), 'contributors', 'x'), request('x')));
-  });
-  it('rejects invalid GitHub usernames and extra fields', async () => {
-    const db = as('ana');
-    for (const bad of ['', '-ana', 'ana-', 'a--b', 'con espacio', 'ana_dev', 'a'.repeat(40)])
-      await assertFails(setDoc(doc(db, 'contributors', 'ana'), request(bad)));
-    await assertFails(setDoc(doc(db, 'contributors', 'ana'), { ...request('ana'), invited: true }));
+  it('is closed: the repo is public and nobody asks for access any more', async () => {
+    await assertFails(setDoc(doc(as('ana'), 'contributors', 'ana'), { github: 'ana-dev', createdAt: serverTimestamp() }));
+    await assertFails(getDoc(doc(as('ana'), 'contributors', 'ana')));
   });
 });
 
@@ -194,7 +177,6 @@ describe('moderation', () => {
     await seedRole('mod', 'mod');
     await claim(as('ana'), 'ana', 'Ana');
     await setDoc(doc(as('ana'), 'scores', 'ana'), score(60, 2));
-    await setDoc(doc(as('ana'), 'contributors', 'ana'), { github: 'ana-dev', createdAt: serverTimestamp() });
   });
 
   it('players do not read or delete each other', async () => {
@@ -204,16 +186,11 @@ describe('moderation', () => {
     await assertFails(deleteDoc(doc(db, 'scores', 'ana')));
     await assertFails(deleteDoc(doc(db, 'users', 'ana')));
     await assertFails(deleteDoc(doc(db, 'nicknames', 'ana')));
-    await assertFails(getDocs(collection(db, 'contributors')));
   });
-  it('a mod lists players and deletes a fake score, but does not see access requests', async () => {
+  it('a mod lists players and deletes a fake score', async () => {
     const db = as('mod');
     await assertSucceeds(getDocs(collection(db, 'users')));
     await assertSucceeds(deleteDoc(doc(db, 'scores', 'ana')));
-    await assertFails(getDocs(collection(db, 'contributors')));
-  });
-  it('the admin lists access requests', async () => {
-    await assertSucceeds(getDocs(collection(as('jefa'), 'contributors')));
   });
   it('after a nickname reset the player claims a new one', async () => {
     const db = as('mod'), b = writeBatch(db);
@@ -285,6 +262,12 @@ describe('stats', () => {
     await assertFails(bump(guest(), 'inviteSaved'));
     await assertSucceeds(bump(as('ana'), 'inviteSaved'));
     await assertFails(bump(guest(), 'invite', today(), 2));
+  });
+  it('counts challenge links sent and visits from one, with or without a login', async () => {
+    await assertSucceeds(bump(guest(), 'share'));
+    await assertSucceeds(bump(as('ana'), 'share'));
+    await assertSucceeds(bump(guest(), 'challenged'));
+    await assertFails(bump(guest(), 'share', today(), 3));
   });
   it('only staff reads the counters', async () => {
     await bump(guest(), 'guest');
@@ -400,6 +383,6 @@ describe('linked accounts and UNSAM profile', () => {
   it('an alias of the admin is the admin', async () => {
     await seedRole('ana', 'admin');
     await link();
-    await assertSucceeds(getDocs(collection(anaUnsam(), 'contributors')));
+    await assertSucceeds(getDocs(collection(anaUnsam(), 'roles'))); // only the admin lists every role
   });
 });

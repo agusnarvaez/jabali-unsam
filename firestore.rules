@@ -183,28 +183,18 @@ service cloud.firestore {
       allow delete: if isStaff();
     }
 
-    // contributors/{uid}: request to join the GitHub repo (COLABORAR button), one per player. Nobody but the owner of
-    // the request reads it from the game; the repo owner lists and invites them with scripts/contributors.mjs.
-    function validGithub(g) { return g is string && g.size() <= 39 && g.matches('^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$'); }
-    match /contributors/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      allow create, update: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['github', 'createdAt'])
-        && validGithub(request.resource.data.github)
-        && request.resource.data.createdAt == request.time;
-    }
-
     // stats/{day}: counters per day, no personal data. The id is the day in Argentina (UTC-3) as days since 1970, and
     // only today's can be written; each write adds exactly 1 to one counter.
     //   guest / member: games played without / with a login (member needs one);
     //   invite, inviteTap, inviteSaved: the game over invitation to save the score was shown, tapped, and ended with the
     //   score saved (that one needs a login). They tell whether guests don't see the invitation or don't want it.
+    //   share, challenged: a challenge link was sent after losing, and a visit came from one (src/logic/challenge.ts).
     // ponytail: anyone can inflate the counters one by one; App Check (GDD) if that ever matters.
     function isToday(day) {
       return day.matches('^[0-9]+$') && int(day) == math.floor((request.time.toMillis() - 10800000) / 86400000);
     }
     function counters() {
-      return signedIn() ? ['guest', 'member', 'invite', 'inviteTap', 'inviteSaved'] : ['guest', 'invite', 'inviteTap'];
+      return signedIn() ? ['guest', 'member', 'invite', 'inviteTap', 'inviteSaved', 'share', 'challenged'] : ['guest', 'invite', 'inviteTap', 'share', 'challenged'];
     }
     function created() {
       let d = request.resource.data;
@@ -215,7 +205,8 @@ service cloud.firestore {
         && request.resource.data[k] == resource.data.get(k, 0) + 1;
     }
     function bumped() {
-      return bump('guest') || bump('member') || bump('invite') || bump('inviteTap') || bump('inviteSaved');
+      return bump('guest') || bump('member') || bump('invite') || bump('inviteTap') || bump('inviteSaved')
+        || bump('share') || bump('challenged');
     }
     match /stats/{day} {
       allow read: if isStaff();
