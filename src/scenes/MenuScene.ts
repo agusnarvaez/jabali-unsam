@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/config';
-import { openAccount, openAuth, openContribute, recentScores, saveGuestScore, startOnline } from '../firebase/online';
+import { countStat, openAccount, openAuth, openContribute, recentScores, saveGuestScore, startOnline } from '../firebase/online';
 import { onPlayer, type Player } from '../firebase/session';
 import { cupPitch, type CupPitch } from '../logic/cup';
 import { argentinaDay } from '../logic/daily';
@@ -8,7 +8,7 @@ import { bySchool } from '../logic/rankingStats';
 import { onControl } from '../ui/controls';
 import { canOfferInstall, install } from '../ui/install';
 import {
-  COLORS, effectsOn, fit, FONT, isMuted, sfx, soundButton, textStyle, toggleEffects, toggleMute, toggleTouch, touchOn,
+  challenge, COLORS, effectsOn, fit, FONT, isMuted, sfx, soundButton, textStyle, toggleEffects, toggleMute, toggleTouch, touchOn,
   wholeArt,
 } from './ui';
 import { iconTexture, schoolIcon, type Icon } from './icons';
@@ -39,6 +39,7 @@ interface Item {
   text?: Phaser.GameObjects.Text; iconImg?: Phaser.GameObjects.Image;
 }
 const yesNo = (on: boolean) => (on ? 'SÍ' : 'NO');
+let challengeCounted = false;
 
 export class MenuScene extends Phaser.Scene {
   private selected = 0;
@@ -62,7 +63,12 @@ export class MenuScene extends Phaser.Scene {
     this.add.rectangle(width / 2, band, width, 3, 0xe8a33d, 0.8);
     fit(this.add.image(width / 2, band / 2, 'titulo'), 700, band - 10);
     soundButton(this, width - 45, 45);
-    this.add.text(width / 2, band + 34, 'OPERACIÓN MIGUELETE', textStyle(20, COLORS.accent)).setOrigin(0.5);
+    const dare = challenge && `${(challenge.from || 'TE DESAFIARON').toUpperCase()}${challenge.from ? ' TE DESAFÍA' : ''}: SUPERÁ ${challenge.score}`;
+    this.add.text(width / 2, band + 34, dare || 'OPERACIÓN MIGUELETE', textStyle(20, COLORS.accent)).setOrigin(0.5);
+    if (challenge && firebaseEnabled && !challengeCounted) {
+      challengeCounted = true; // once per visit, not every time the menu shows
+      countStat('challenged');
+    }
     this.top = band + 90;
     this.box = this.add.rectangle(width / 2, 0, 0, 0, 0x000000, 0.55).setStrokeStyle(3, 0xe8a33d, 0.6);
 
