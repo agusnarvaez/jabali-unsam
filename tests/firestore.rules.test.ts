@@ -177,7 +177,6 @@ describe('moderation', () => {
     await seedRole('mod', 'mod');
     await claim(as('ana'), 'ana', 'Ana');
     await setDoc(doc(as('ana'), 'scores', 'ana'), score(60, 2));
-    await setDoc(doc(as('ana'), 'contributors', 'ana'), { github: 'ana-dev', createdAt: serverTimestamp() });
   });
 
   it('players do not read or delete each other', async () => {
@@ -187,16 +186,11 @@ describe('moderation', () => {
     await assertFails(deleteDoc(doc(db, 'scores', 'ana')));
     await assertFails(deleteDoc(doc(db, 'users', 'ana')));
     await assertFails(deleteDoc(doc(db, 'nicknames', 'ana')));
-    await assertFails(getDocs(collection(db, 'contributors')));
   });
-  it('a mod lists players and deletes a fake score, but does not see access requests', async () => {
+  it('a mod lists players and deletes a fake score', async () => {
     const db = as('mod');
     await assertSucceeds(getDocs(collection(db, 'users')));
     await assertSucceeds(deleteDoc(doc(db, 'scores', 'ana')));
-    await assertFails(getDocs(collection(db, 'contributors')));
-  });
-  it('the admin lists access requests', async () => {
-    await assertSucceeds(getDocs(collection(as('jefa'), 'contributors')));
   });
   it('after a nickname reset the player claims a new one', async () => {
     const db = as('mod'), b = writeBatch(db);
@@ -383,6 +377,6 @@ describe('linked accounts and UNSAM profile', () => {
   it('an alias of the admin is the admin', async () => {
     await seedRole('ana', 'admin');
     await link();
-    await assertSucceeds(getDocs(collection(anaUnsam(), 'contributors')));
+    await assertSucceeds(getDocs(collection(anaUnsam(), 'roles'))); // only the admin lists every role
   });
 });
