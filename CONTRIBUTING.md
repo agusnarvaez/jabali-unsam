@@ -3,11 +3,17 @@
 Jabalí UNSAM es un juego hecho por y para la comunidad de la UNSAM. Si querés sumar niveles, arte, sonido o código,
 bienvenido.
 
-## 1. Pedí acceso
+## Sin programar
 
-El repo es privado por ahora. En el menú del juego tocá **SUMÁ CÓDIGO O ARTE**, ingresá con tu cuenta y dejá tu usuario de
-GitHub. Cuando te invitemos te llega un mail de GitHub: aceptalo y hacé un fork del repo (botón **Fork** en GitHub).
-Trabajás en tu fork y desde ahí mandás los pull requests.
+¿Tenés una idea para un enemigo, una zona del campus, un uniforme o un dibujo? Abrí un issue con
+[**Proponer una idea**](https://github.com/agusnarvaez/jabali-unsam/issues/new/choose). Si la sumamos, va con tu nombre.
+
+## 1. Hacé un fork
+
+El repo es público: no hace falta pedir permiso. Hacé un fork (botón **Fork** en GitHub), trabajá en tu fork y desde ahí
+mandá los pull requests. Para un primer aporte, elegí uno de los issues
+[`good first issue`](https://github.com/agusnarvaez/jabali-unsam/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
+y comentá que lo tomás, así nadie hace lo mismo.
 
 ## 2. Prepará tu compu
 

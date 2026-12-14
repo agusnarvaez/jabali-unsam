@@ -15,7 +15,6 @@ export async function startOnline() {
 
 export const openAuth = async () => (await all()).openAuth();
 export const openAccount = async () => (await all()).openAccount();
-export const openContribute = async () => (await all()).openContribute();
 
 /** Never rejects: what can't be counted isn't. */
 export const countStat = (stat: All.Stat) => void all().then((f) => f.countStat(stat), () => undefined);

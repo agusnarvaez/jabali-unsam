@@ -183,17 +183,6 @@ service cloud.firestore {
       allow delete: if isStaff();
     }
 
-    // contributors/{uid}: request to join the GitHub repo (COLABORAR button), one per player. Nobody but the owner of
-    // the request reads it from the game; the repo owner lists and invites them with scripts/contributors.mjs.
-    function validGithub(g) { return g is string && g.size() <= 39 && g.matches('^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$'); }
-    match /contributors/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      allow create, update: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['github', 'createdAt'])
-        && validGithub(request.resource.data.github)
-        && request.resource.data.createdAt == request.time;
-    }
-
     // stats/{day}: counters per day, no personal data. The id is the day in Argentina (UTC-3) as days since 1970, and
     // only today's can be written; each write adds exactly 1 to one counter.
     //   guest / member: games played without / with a login (member needs one);

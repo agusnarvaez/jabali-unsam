@@ -121,8 +121,8 @@ button.busy .g-logo { display: none; }
   :is(dialog, .ui) button { transition: none; }
 }
 
-#auth-error, #contribute-msg.error, #account-msg.error { color: var(--danger); }
-#auth-error, #contribute-msg, #account-msg { min-height: 1.6em; }
+#auth-error, #account-msg.error { color: var(--danger); }
+#auth-error, #account-msg { min-height: 1.6em; }
 
 /* MI CUENTA: one column on phones; on a computer, linked accounts on the left and the UNSAM profile on the right. */
 #account-aliases { padding-left: 0; list-style: none; margin: 8px 0 12px; }

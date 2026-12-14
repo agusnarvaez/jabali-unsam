@@ -110,22 +110,19 @@
     </dialog>
 
     <dialog id="contribute">
-      <form method="dialog" id="contribute-form">
+      <form method="dialog">
         <h2 data-icon="code">Sumá código o arte</h2>
-        <p>El código del juego está en GitHub. Si querés sumar niveles, arte o código, dejá tu usuario de GitHub y te
-          mandamos una invitación al repo.</p>
-        <label>Usuario de GitHub
-          <input name="github" maxlength="60" autocomplete="username" autocapitalize="off" spellcheck="false" required />
-        </label>
-        <button type="submit" id="contribute-send" class="primary" data-icon="login">Pedir acceso</button>
-        <p id="contribute-msg" role="status"></p>
-        <p class="hint">Cuando aceptes la invitación, arrancá por
-          <a href="https://github.com/agusnarvaez/jabali-unsam/blob/dev/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a>:
-          ahí está cómo se trabaja.</p>
-        <p class="hint">¿Querés sumar arte? Usá
-          <a href="https://github.com/agusnarvaez/jabali-unsam/blob/dev/docs/prompts-arte.md" target="_blank" rel="noopener">estos prompts</a>
-          para que salga con el estilo del juego.</p>
-        <button type="button" id="contribute-close" class="link" data-icon="close">Cerrar</button>
+        <p>El juego es de la comunidad y su código está abierto en GitHub. No hace falta pedir permiso: elegí cómo querés
+          sumar.</p>
+        <p><a href="https://github.com/agusnarvaez/jabali-unsam/issues/new/choose" target="_blank" rel="noopener"><strong>Proponer una idea</strong></a>:
+          un enemigo, una zona del campus, un uniforme o un dibujo. No hace falta programar; si la sumamos, va con tu nombre.</p>
+        <p><a href="https://github.com/agusnarvaez/jabali-unsam/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22" target="_blank" rel="noopener"><strong>Tareas para empezar</strong></a>:
+          cosas chicas y explicadas para tu primer aporte de código.</p>
+        <p class="hint">Cómo se trabaja (fork, rama desde dev y PR):
+          <a href="https://github.com/agusnarvaez/jabali-unsam/blob/dev/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a>.
+          Para arte, <a href="https://github.com/agusnarvaez/jabali-unsam/blob/dev/docs/prompts-arte.md" target="_blank" rel="noopener">estos prompts</a>
+          lo dejan con el estilo del juego.</p>
+        <button type="submit" class="link" data-icon="close">Cerrar</button>
       </form>
     </dialog>
 

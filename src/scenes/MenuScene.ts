@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/config';
-import { countStat, openAccount, openAuth, openContribute, recentScores, saveGuestScore, startOnline } from '../firebase/online';
+import { countStat, openAccount, openAuth, recentScores, saveGuestScore, startOnline } from '../firebase/online';
+import { openContribute } from '../ui/contributeDialog';
 import { onPlayer, type Player } from '../firebase/session';
 import { cupPitch, type CupPitch } from '../logic/cup';
 import { argentinaDay } from '../logic/daily';
@@ -89,7 +90,7 @@ export class MenuScene extends Phaser.Scene {
       ...(canOfferInstall() ? [{ icon: (): Icon => 'download', label: () => 'INSTALAR APP', action: () => void install().then((how) => how && this.toast(how)) }] : []),
       { icon: () => 'gear', label: () => 'CONFIGURACIÓN', action: () => this.showItems(this.configItems) },
       // Asks for code or art (a GitHub invitation), not money: the name and the icon say so.
-      ...(firebaseEnabled ? [{ icon: (): Icon => 'code', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void this.online(openContribute) }] : []),
+      { icon: () => 'code', label: () => 'SUMÁ CÓDIGO O ARTE', action: () => void openContribute() }, // links to the public repo: no login
     ];
     this.configItems = [
       { icon: () => (isMuted() ? 'soundOff' : 'soundOn'), label: () => `SONIDO: ${yesNo(!isMuted())}`, action: () => toggleMute(this) },
