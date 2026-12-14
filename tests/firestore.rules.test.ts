@@ -286,6 +286,12 @@ describe('stats', () => {
     await assertSucceeds(bump(as('ana'), 'inviteSaved'));
     await assertFails(bump(guest(), 'invite', today(), 2));
   });
+  it('counts challenge links sent and visits from one, with or without a login', async () => {
+    await assertSucceeds(bump(guest(), 'share'));
+    await assertSucceeds(bump(as('ana'), 'share'));
+    await assertSucceeds(bump(guest(), 'challenged'));
+    await assertFails(bump(guest(), 'share', today(), 3));
+  });
   it('only staff reads the counters', async () => {
     await bump(guest(), 'guest');
     await assertFails(getDoc(doc(guest(), 'stats', today())));

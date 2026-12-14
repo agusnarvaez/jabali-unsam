@@ -2,10 +2,11 @@ import * as Phaser from 'phaser';
 import { firebaseEnabled } from '../firebase/config';
 import { getPlayer, type Player } from '../firebase/session';
 import { awardSkins, countStat, openAuth, rankFor, saveGuestScore, submitDaily, submitScore } from '../firebase/online';
+import { challengeText, challengeUrl } from '../logic/challenge';
 import { argentinaDay } from '../logic/daily';
 import { keepGuestScore } from '../logic/guestScore';
 import { onControl } from '../ui/controls';
-import { COLORS, hechoKey, loadHecho, textButton, textStyle, wholeArt } from './ui';
+import { challenge, COLORS, hechoKey, loadHecho, textButton, textStyle, wholeArt } from './ui';
 
 export class GameOverScene extends Phaser.Scene {
   constructor() { super('gameover'); }
@@ -25,6 +26,13 @@ export class GameOverScene extends Phaser.Scene {
     this.add.text(width / 2, 320, `${score} PUNTOS`, textStyle(40, COLORS.accent)).setOrigin(0.5);
     const isDaily = daily !== undefined;
     this.add.text(width / 2, 385, `${isDaily ? 'Desafío del día: llegaste' : 'Llegaste'} al nivel ${level}`, textStyle(22)).setOrigin(0.5);
+    // Came from someone's challenge link: say whether this run beat it.
+    if (challenge && !isDaily) {
+      const who = challenge.from || 'tu amigo';
+      const beat = score > challenge.score;
+      this.add.text(width / 2, 283, beat ? `¡LE GANASTE A ${who.toUpperCase()}! (${challenge.score})` : `${who} hizo ${challenge.score}: te faltan ${challenge.score - score}`,
+        textStyle(16, beat ? COLORS.accent : COLORS.fg)).setOrigin(0.5);
+    }
     const status = this.add.text(width / 2, 465, '', { ...textStyle(18), align: 'center' }).setOrigin(0.5);
 
     // Saving goes on if they leave this screen; by then there is no text to write on.
@@ -67,9 +75,30 @@ export class GameOverScene extends Phaser.Scene {
     }
 
     const again = () => this.scene.start('game', isDaily ? { daily: argentinaDay() } : {}); // the challenge may have changed
-    textButton(this, width / 2, 600, 'JUGAR DE NUEVO', again, 28, 'retry');
-    textButton(this, width / 2, 690, 'MENÚ', () => this.scene.start('menu'), 24, 'home');
-    if (firebaseEnabled) textButton(this, width / 2, 770, 'RANKING', () => this.scene.start('leaderboard', { tab: isDaily ? 'hoy' : 'jugadores' }), 24, 'trophy');
+    // Sharing a challenge is how new players arrive: whoever loses sends "beat my score" to a friend.
+    // The answer goes on the button itself: the status line is the guest invitation's.
+    const share = async (btn: Phaser.GameObjects.Text) => {
+      if (firebaseEnabled) countStat('share');
+      const url = challengeUrl(location.href, score, getPlayer()?.nickname ?? undefined);
+      const text = challengeText(score, level);
+      if (navigator.share) return void navigator.share({ text, url }).catch(() => {}); // closing the menu also rejects
+      try {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+        if (!btn.active) return;
+        btn.setText('¡LINK COPIADO!');
+        (btn.getData('icon') as Phaser.GameObjects.Image).setX(btn.x - btn.width / 2 - 22); // keep it next to the shorter text
+      } catch {
+        prompt('Copiá este link y mandáselo a quien quieras:', url); // no clipboard (permissions, old browsers)
+      }
+    };
+    const canShare = score > 0 && !isDaily; // the link challenges the normal game, not the day's campus
+    let y = 600;
+    textButton(this, width / 2, y, 'JUGAR DE NUEVO', again, 28, 'retry');
+    if (canShare) {
+      const btn: Phaser.GameObjects.Text = textButton(this, width / 2, (y += 75), 'DESAFIAR A UN AMIGO', () => void share(btn), 24, 'share');
+    }
+    textButton(this, width / 2, (y += 75), 'MENÚ', () => this.scene.start('menu'), 24, 'home');
+    if (firebaseEnabled) textButton(this, width / 2, y + 75, 'RANKING', () => this.scene.start('leaderboard', { tab: isDaily ? 'hoy' : 'jugadores' }), 24, 'trophy');
 
     this.input.keyboard!.on('keydown-ENTER', again);
     const stop = onControl((c) => (c === 'trap' || c === 'tackle') && again());

@@ -1,11 +1,15 @@
 import * as Phaser from 'phaser';
+import { readChallenge } from '../logic/challenge';
 import { SOUND_NAMES, SOUND_RATE, soundSamples } from '../logic/sounds';
 import { iconTexture, type Icon } from './icons';
 
 export const FONT = '"Press Start 2P", monospace';
 export const COLORS = { fg: '#f4ecd8', accent: '#e8a33d', danger: '#f25c54', panel: 0x1b1b24 };
 
-export const textStyle = (size = 20, color = COLORS.fg): Phaser.Types.GameObjects.Text.TextStyle => ({
+/** The challenge this page was opened with (?reto=1300&de=Jose, src/logic/challenge.ts), or null. */
+export const challenge = readChallenge(location.search);
+
+export const textStyle =(size = 20, color = COLORS.fg): Phaser.Types.GameObjects.Text.TextStyle => ({
   fontFamily: FONT, fontSize: `${size}px`, color, stroke: '#000', strokeThickness: Math.max(3, size / 5),
 });
 
